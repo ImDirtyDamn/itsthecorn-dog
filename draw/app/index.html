@@ -342,6 +342,23 @@
   .hist-row .hist-nums { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.95rem; }
   .hist-row .hist-rate { text-align: right; color: var(--fg-dim); font-size: 0.8rem; font-variant-numeric: tabular-nums; grid-column: 2; }
   .hist-empty { color: var(--fg-dim); margin: 0.75rem 0; }
+  /* PAYCHECK ESTIMATE */
+  .pay-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 0.75rem; margin-top: 0.75rem; }
+  .pay-grid .field { margin-bottom: 1rem; }
+  .pay-grid .pay-full { grid-column: 1 / -1; }
+  .pay-grid .field > label, .pay-grid .field > .lbl { display: block; margin-bottom: 0.4rem; }
+  .pay-seg { margin-bottom: 0; gap: 0.4rem; }
+  .pay-seg .btn.small { padding: 0.3rem 0.3rem; font-size: 0.8rem; letter-spacing: 0.04em; }
+  .pay-breaks { margin-top: 0.75rem; }
+  .pay-h { margin: 1.5rem 0 0; }
+  .pay-nav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; margin: 0.75rem 0 0.25rem; }
+  .pay-range { text-align: center; color: var(--white); font-weight: 700; font-size: 0.9rem; white-space: pre-line; line-height: 1.3; }
+  .pay-man-toggle { display: block; margin: 0.5rem 0 0; padding: 0.5rem 0; }
+  .pay-tip { margin: -0.4rem 0 0.5rem; }
+  .pay-notes { font-size: 0.85rem; color: var(--fg-dim); }
+  .pay-notes div + div { margin-top: 0.3rem; }
+  select.in.empty { color: rgba(57, 255, 106, 0.35); }
+  select.in option { color: var(--white); }
 
   /* SIMPLE / FULL view */
   .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.75rem; row-gap: 0.6rem; align-items: start; }
@@ -782,6 +799,7 @@
       <button type="button" class="btn ml-send" id="btn-ml">SEND TO MASTER LOG</button>
       <button type="button" class="btn hist-btn" id="hist-open-2">PAST SHIFTS</button>
       <button type="button" class="btn hist-btn" id="lookup-open" aria-haspopup="dialog">JOB LOOKUP</button>
+      <button type="button" class="btn hist-btn" id="pay-open" aria-haspopup="dialog">PAYCHECK ESTIMATE</button>
       <button type="button" class="btn hist-btn" id="notes-open-2" aria-haspopup="dialog">NOTES ABOUT MY DAY</button>
       <button type="button" class="btn" id="btn-edit">EDIT SETUP</button>
       <button type="button" class="btn warn" id="btn-new">NEW SHIFT</button>
@@ -866,6 +884,7 @@
 <script src="/data/submit.js"></script>
 <script src="/data/lookup.js"></script>
 <script src="/data/fields.js"></script>
+<script src="paycheck.js"></script>
 <script>
 /* =====================================================================
    CALC MODULE - every number on the dashboard comes from Calc.compute().
@@ -2936,7 +2955,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     } else if (state.machines.length < 2 && lm.childNodes.length) lm.textContent = "";
     state.machines.forEach(function (m, i) { var b = $("s-log-m-" + i); if (b) { setText(b, m.name); setCls(b, "btn" + (m.id === sSel ? " on" : "")); } });
     var sm = machineById(sSel); setText($("s-log-for"), state.machines.length > 1 && sm ? " · for " + sm.name : "");
-    if (sheetKind && sheetKind !== "panel" && sheetKind !== "menu" && sheetKind !== "lookup" && !FORM_SHEETS[sheetKind]) renderSheet(r, now);
+    if (sheetKind && sheetKind !== "panel" && sheetKind !== "menu" && sheetKind !== "lookup" && sheetKind !== "pay" && !FORM_SHEETS[sheetKind]) renderSheet(r, now);
   }
   function sLog() {
     var inp = $("s-log-in"), m = machineById(sSel) || state.machines[0], msg = $("s-log-msg"); if (!m) return;
@@ -3004,6 +3023,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (kind === "details") detSnap = JSON.stringify((state.shift.details || {})[(machineById(arg) || detMachine() || {}).id] || null);
     if (kind === "menu") { setText($("sheet-close"), "CLOSE"); renderMenu($("sheet-body")); try { $("sheet-box").scrollTop = 0; } catch (e) {} return; }
     if (kind === "lookup") { setText($("sheet-close"), "CLOSE"); renderLookup($("sheet-body")); try { $("sheet-box").scrollTop = 0; } catch (e) {} return; }
+    if (kind === "pay") { setText($("sheet-close"), "CLOSE"); renderPay($("sheet-body")); try { $("sheet-box").scrollTop = 0; } catch (e) {} return; }
     setText($("sheet-close"), FORM_SHEETS[kind] ? "DONE" : "CLOSE");
     if (FORM_SHEETS[kind]) { (kind === "details" ? renderDetails : renderDayNotes)($("sheet-body"), arg, sheetFresh); sheetFresh = false; try { $("sheet-box").scrollTop = 0; } catch (e) {} return; }
     if (kind !== "panel") tick();   // one tick renders the page and the sheet from the same numbers
@@ -3037,6 +3057,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       ["menu-rc", "RECENT COILS", function () { $("rc-open").click(); }],
       ["menu-hist", "PAST SHIFTS", function () { $("hist-open").click(); }],
       ["menu-lookup", "JOB LOOKUP", function () { openLookup(); }],
+      ["menu-pay", "PAYCHECK ESTIMATE", function () { openPay(); }],
       ["menu-calc", "CALCULATOR", simpleOnly(function () { $("calc-link").click(); })],
       ["menu-scan", "SCAN SHEET", simpleOnly(function () { $("scan-link").click(); })],
       "-",
@@ -3929,6 +3950,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var list = histLoad().filter(function (e) { return e.id !== entry.id; });
     list.unshift(entry);
     histSave(list);
+    try { payLogSync(); } catch (e) {}   // PAYCHECK ESTIMATE keeps the hours a little longer than 7 days
   }
   function histById(id) {
     var list = histLoad();
@@ -4253,6 +4275,219 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   if (state.setupDone) { $("dash").hidden = false; buildDashboard(); tick(); setTimeout(offerCards, 400); }
   else openWizard(false);
   setInterval(tick, 1000);
+  /* ========================= PAYCHECK ESTIMATE =========================
+     Hours come from the shifts logged on this phone (PAST SHIFTS + this shift), summed per pay week (Mon-Sun,
+     by shift start date). Overtime is over 40 hrs in each week. The pay inputs are kept on this phone only
+     (localStorage "drawRatePaycheckV1") and are never sent anywhere. Math: paycheck.js (window.Paycheck). */
+  var PAY_KEY = "drawRatePaycheckV1", PAY_LOG_KEY = "drawRatePayHoursV1", PAY_LOG_DAYS = 42;
+  var payWeekOff = 0;   // 0 = this pay week, -1 = last week ...
+  function payLoad() { try { var o = JSON.parse(window.localStorage.getItem(PAY_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+  function paySave(o) { try { window.localStorage.setItem(PAY_KEY, JSON.stringify(o)); } catch (e) {} }
+  function shiftHours(st) {
+    var sh = st && st.shift, win = sh ? Calc.shiftWindow(sh) : null;
+    if (!win) return null;
+    var w = Calc.worked(win, Calc.breakIntervals(sh, win), win.start, win.end);
+    return { id: sh.id, date: sh.date, start: sh.start, end: sh.end, clockH: (win.end - win.start) / Calc.HOUR, workedH: w / Calc.HOUR };
+  }
+  function ymdOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  // a longer hours-only log (PAST SHIFTS keeps 7 days; a pay week or two needs up to 14)
+  function payLogSync() {
+    var list = [];
+    try { var o = JSON.parse(window.localStorage.getItem(PAY_LOG_KEY) || "{}"); if (o && Array.isArray(o.shifts)) list = o.shifts; } catch (e) {}
+    var have = {}; list.forEach(function (x) { if (x && x.id) have[x.id] = x; });
+    histLoad().forEach(function (e) { var h = e && e.state ? shiftHours(e.state) : null; if (h && h.id) have[h.id] = h; });
+    var cut = new Date(); cut.setHours(0, 0, 0, 0); cut.setDate(cut.getDate() - PAY_LOG_DAYS); cut = ymdOf(cut);
+    var out = Object.keys(have).map(function (k) { return have[k]; }).filter(function (x) { return x.date && String(x.date) >= cut && isFinite(x.clockH); });
+    out.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    try { window.localStorage.setItem(PAY_LOG_KEY, JSON.stringify({ schema: "draw-rate-pay-hours/v1", shifts: out })); } catch (e) {}
+    return out;
+  }
+  function payWeekStart(off) {
+    var d = new Date(); d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off);   // Monday
+    return d;
+  }
+  function payWeekShifts(off, all, cur) {
+    var a = payWeekStart(off), b = new Date(a); b.setDate(b.getDate() + 6);
+    var lo = ymdOf(a), hi = ymdOf(b);
+    var list = all.filter(function (x) { return x.date >= lo && x.date <= hi; });
+    if (cur && cur.date >= lo && cur.date <= hi && !list.some(function (x) { return x.id === cur.id; })) list.push(cur);
+    list.sort(function (x, y) { return String(x.date).localeCompare(String(y.date)) || String(x.start).localeCompare(String(y.start)); });
+    return { from: a, to: b, shifts: list };
+  }
+  function payFmtDay(d) { return DAYS[d.getDay()] + " " + MONTHS[d.getMonth()] + " " + d.getDate(); }
+  function payHrs(n) { return (Math.round(n * 100) / 100).toFixed(2).replace(/0$/, "") + " hrs"; }
+  function money(n) { var neg = n < 0; n = Math.abs(n); var s = n.toFixed(2).split("."); return (neg ? "-$" : "$") + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + s[1]; }
+  function openPay() { payWeekOff = 0; openSheet("pay"); }
+  function renderPay(body) {
+    setText($("sheet-title"), "PAYCHECK ESTIMATE");
+    body.textContent = "";
+    var P = window.Paycheck;
+    if (!P) { body.appendChild(el("p", "sh-sub", "The paycheck estimate didn't load. Open the tracker once with signal.")); return; }
+    var cfg = payLoad();
+    var set = function (k, v) { cfg[k] = v; paySave(cfg); calc(); };
+    body.appendChild(el("p", "sh-sub", "Estimate only. Uses the hours from the shifts on this phone. What you type here stays on this phone."));
+
+    // ---- hours (automatic) ----
+    var hoursBox = el("div", "pay-hours"); body.appendChild(hoursBox);
+
+    // ---- your pay ----
+    var g = el("div", "pay-grid");
+    var mk = function (label, key, ph, mode, cls) {
+      var i = input("text", "pay-" + key, cfg[key] || "", { inputmode: mode || "decimal", autocomplete: "off", placeholder: ph, enterkeyhint: "done" });
+      i.addEventListener("input", function () { set(key, i.value.slice(0, 12)); });
+      var f = field(label, i, cls); g.appendChild(f); return i;
+    };
+    var segOf = function (label, key, opts, def) {
+      var w = el("div", "field pay-full"); w.appendChild(el("span", "lbl", label));
+      var s = el("div", "seg pay-seg"); s.style.gridTemplateColumns = "repeat(" + opts.length + ", minmax(0, 1fr))";
+      var btns = opts.map(function (o) {
+        var b = el("button", "btn small", o[1]); b.type = "button"; b.id = "pay-" + key + "-" + o[0];
+        b.addEventListener("click", function () { set(key, o[0]); paint(); });
+        s.appendChild(b); return [o[0], b];
+      });
+      function paint() { var v = cfg[key] || def; btns.forEach(function (x) { x[1].classList.toggle("on", x[0] === v); x[1].setAttribute("aria-pressed", x[0] === v ? "true" : "false"); }); }
+      paint(); w.appendChild(s); g.appendChild(w);
+    };
+    body.appendChild(el("p", "lbl pay-h", "Your pay"));
+    mk("Pay rate ($/hr)", "rate", "22.50");
+    mk("Dependents (kids)", "deps", "2", "numeric");
+    segOf("Paid", "freq", [["weekly", "WEEKLY"], ["biweekly", "EVERY 2 WKS"]], "weekly");
+    segOf("Filing status (W-4)", "status", [["single", "SINGLE"], ["married", "MARRIED"], ["hoh", "HEAD OF HH"]], "single");
+    var sel = el("select", "in"); sel.id = "pay-state";
+    var o0 = el("option", null, "Pick your state"); o0.value = ""; sel.appendChild(o0);
+    P.stateList().forEach(function (s) { var o = el("option", null, s[1]); o.value = s[0]; sel.appendChild(o); });
+    sel.value = cfg.state || "";
+    var paintSel = function () { sel.classList.toggle("empty", !sel.value); };
+    paintSel();
+    sel.addEventListener("change", function () { paintSel(); set("state", sel.value); });
+    g.appendChild(field("State you live in", sel, "pay-full"));
+    mk("401k (% of pay)", "k401", "6");
+    mk("Other pre-tax ($)", "pre", "25");
+    mk("After-tax deductions ($ per check)", "post", "10", "decimal", "pay-full");
+    g.appendChild(el("p", "sh-sub pay-full pay-tip", "Pre-tax = health, dental, vision (per check). After-tax = union dues, Roth, garnishments and the like."));
+    body.appendChild(g);
+    var adv = el("button", "adv-toggle", "+ OVERTIME / SHIFT PREMIUM"); adv.type = "button"; adv.setAttribute("aria-expanded", "false");
+    var advBox = el("div", "pay-grid"); advBox.hidden = !(cfg.otMult || cfg.diff);
+    if (!advBox.hidden) { setText(adv, "- OVERTIME / SHIFT PREMIUM"); adv.setAttribute("aria-expanded", "true"); }
+    adv.addEventListener("click", function () { advBox.hidden = !advBox.hidden; setText(adv, (advBox.hidden ? "+ " : "- ") + "OVERTIME / SHIFT PREMIUM"); adv.setAttribute("aria-expanded", advBox.hidden ? "false" : "true"); });
+    body.appendChild(adv); body.appendChild(advBox);
+    var g0 = g; g = advBox;
+    mk("Overtime pay (x rate)", "otMult", "1.5");
+    mk("Shift premium ($/hr)", "diff", "1.00");
+    g = g0;
+    advBox.appendChild(el("p", "sh-sub pay-full", "Overtime is every hour over 40 in a Mon-Sun week. Blank = time and a half. Shift premium is added to every hour."));
+
+    // ---- result ----
+    var out = el("div", "pay-out"); body.appendChild(out);
+
+    function hoursFor() {
+      var all = payLogSync(), cur = null;
+      try { var r = Calc.compute(state, Date.now()); if (state.setupDone && r.phase !== "before" && r.phase !== "invalid") { cur = shiftHours(state); if (cur) cur.current = true; } } catch (e) {}
+      var paidBreaks = cfg.breaks === "paid";
+      var weeks = (cfg.freq === "biweekly" ? [payWeekOff - 1, payWeekOff] : [payWeekOff]).map(function (off) {
+        var w = payWeekShifts(off, all, cur), h = 0;
+        w.shifts.forEach(function (x) { h += paidBreaks ? x.clockH : x.workedH; });
+        w.hours = h; return w;
+      });
+      return weeks;
+    }
+    function paintHours(weeks) {
+      hoursBox.textContent = "";
+      var nav = el("div", "pay-nav");
+      var prev = el("button", "btn small", "\u2039 EARLIER"); prev.type = "button"; prev.id = "pay-prev";
+      var next = el("button", "btn small", "LATER \u203a"); next.type = "button"; next.id = "pay-next"; next.disabled = payWeekOff >= 0;
+      prev.disabled = payWeekOff <= -5;
+      prev.addEventListener("click", function () { payWeekOff--; calc(); });
+      next.addEventListener("click", function () { if (payWeekOff < 0) { payWeekOff++; calc(); } });
+      var a = weeks[0].from, b = weeks[weeks.length - 1].to;
+      var mid = el("div", "pay-range", (payWeekOff === 0 ? (weeks.length > 1 ? "THESE 2 WEEKS" : "THIS WEEK") : (payWeekOff === -1 && weeks.length === 1 ? "LAST WEEK" : "PAY PERIOD")) + "\n" + payFmtDay(a) + " - " + payFmtDay(b));
+      nav.appendChild(prev); nav.appendChild(mid); nav.appendChild(next); hoursBox.appendChild(nav);
+      var tot = 0; weeks.forEach(function (w) { tot += w.hours; });
+      var big = el("div", "sh-big", payHrs(tot)); big.id = "pay-hours-big";
+      hoursBox.appendChild(big);
+      var dl = el("dl", "sh-rows"), n = 0;
+      var paidBreaks = cfg.breaks === "paid";
+      weeks.forEach(function (w, wi) {
+        if (weeks.length > 1) sRow(dl, "Week of " + payFmtDay(w.from), payHrs(w.hours), "", "tot");
+        w.shifts.forEach(function (x) {
+          n++;
+          var p = String(x.date).split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
+          sRow(dl, payFmtDay(d) + " · " + fmtHHMM(x.start) + "-" + fmtHHMM(x.end) + (x.current ? " · this shift" : ""), payHrs(paidBreaks ? x.clockH : x.workedH));
+        });
+      });
+      if (!n) dl.appendChild(el("p", "hist-empty", "No shifts on this phone for these dates. Shifts are counted once you set one up and it starts (PAST SHIFTS keeps them after NEW SHIFT)."));
+      hoursBox.appendChild(dl);
+      var bs = el("div", "seg pay-seg pay-breaks");
+      [["unpaid", "BREAKS UNPAID"], ["paid", "BREAKS PAID"]].forEach(function (o) {
+        var bb = el("button", "btn small" + ((cfg.breaks || "unpaid") === o[0] ? " on" : ""), o[1]); bb.type = "button"; bb.id = "pay-breaks-" + o[0];
+        bb.addEventListener("click", function () { set("breaks", o[0]); });
+        bs.appendChild(bb);
+      });
+      hoursBox.appendChild(bs);
+      // manual override (secondary)
+      var mt = el("button", "link pay-man-toggle", cfg.manual ? "Use the tracker's hours" : "Hours wrong? Type them instead"); mt.type = "button"; mt.id = "pay-man-toggle";
+      mt.addEventListener("click", function () { cfg.manual = !cfg.manual; paySave(cfg); calc(); });
+      hoursBox.appendChild(mt);
+      if (cfg.manual) {
+        var mg = el("div", "pay-grid");
+        weeks.forEach(function (w, wi) {
+          var key = "manH" + wi;
+          var i = input("text", "pay-" + key, cfg[key] || "", { inputmode: "decimal", autocomplete: "off", placeholder: "45", enterkeyhint: "done" });
+          i.addEventListener("input", function () { cfg[key] = i.value.slice(0, 8); paySave(cfg); calcOut(); });
+          mg.appendChild(field(weeks.length > 1 ? "Hours, week of " + payFmtDay(w.from) : "Hours this week", i));
+        });
+        hoursBox.appendChild(mg);
+      }
+    }
+    var lastWeeks = null;
+    function calcOut() {
+      var weeks = lastWeeks || [];
+      var useMan = !!cfg.manual;
+      var hrs = weeks.map(function (w, wi) { var m = cfg["manH" + wi]; return useMan && String(m || "").trim() !== "" ? P.num(m) : w.hours; });
+      if (useMan) { var t = 0; hrs.forEach(function (h) { t += h; }); setText($("pay-hours-big"), payHrs(t) + " (typed)"); }
+      var r = P.estimate({ rate: cfg.rate, status: cfg.status || "single", deps: cfg.deps, state: cfg.state, k401: cfg.k401, pre: cfg.pre, post: cfg.post,
+        freq: cfg.freq || "weekly", weeks: hrs, otMult: cfg.otMult, diff: cfg.diff });
+      out.textContent = "";
+      out.appendChild(el("p", "lbl pay-h", "Your check (estimate)"));
+      if (!(P.num(cfg.rate) > 0)) { out.appendChild(el("p", "hist-empty", "Type your pay rate to see the estimate.")); return; }
+      var big = el("div", "sh-big", money(r.net)); big.id = "pay-net"; out.appendChild(big);
+      out.appendChild(el("p", "sh-sub", "Take-home pay, about. Your real check can differ."));
+      var dl = el("dl", "sh-rows");
+      sRow(dl, "Regular · " + payHrs(r.regH) + " x " + money(r.base), money(r.regPay));
+      if (r.otH > 0) sRow(dl, "Overtime · " + payHrs(r.otH) + " x " + money(r.otRate), money(r.otPay));
+      sRow(dl, "Gross pay", money(r.gross), "", "tot");
+      var minus = function (label, v) { if (v > 0) sRow(dl, label, "-" + money(v)); };
+      minus("401k (" + (P.num(cfg.k401) || 0) + "%)", r.k401);
+      minus("Other pre-tax", r.pre);
+      sRow(dl, "Federal income tax", r.fed > 0 ? "-" + money(r.fed) : money(0));
+      sRow(dl, "Social Security 6.2%", "-" + money(r.ss));
+      sRow(dl, "Medicare 1.45%", "-" + money(r.med));
+      var si = r.stateInfo;
+      sRow(dl, si ? si.n + " income tax" : "State income tax", si ? (si.b.length ? "-" + money(r.state) : "none") : "pick a state");
+      minus("After-tax deductions", r.post);
+      sRow(dl, "Take-home (net)", money(r.net), "green", "tot");
+      out.appendChild(dl);
+      var notes = [
+        "Federal tax: IRS 2026 withholding tables (Pub 15-T), " + ({ single: "single", married: "married filing jointly", hoh: "head of household" })[r.status] + ", " + r.deps + " dependent" + (r.deps === 1 ? "" : "s") + " at $2,200 each (W-4 step 3), nothing in W-4 steps 2 or 4.",
+        "401k comes off before income tax but still pays Social Security and Medicare. Other pre-tax (health, dental) comes off before all of them.",
+        si ? (si.b.length ? si.n + " tax is a rough estimate" + (r.state > 0 ? "" : "") + "." : si.n + " has no state income tax on wages.") : "",
+        si && si.note ? si.note : "City, county and local taxes are not included.",
+        "Paid " + (r.freq === "biweekly" ? "every 2 weeks" : "weekly") + "; overtime over 40 hrs in each Mon-Sun week at " + r.otMult + "x."
+      ].filter(Boolean);
+      var nb = el("div", "sh-math pay-notes");
+      notes.forEach(function (t) { nb.appendChild(el("div", null, "\u2022 " + t)); });
+      out.appendChild(nb);
+    }
+    function calc() {
+      lastWeeks = hoursFor();
+      paintHours(lastWeeks);
+      calcOut();
+    }
+    calc();
+  }
+  $("pay-open").addEventListener("click", openPay);
+
   /* SEND TO TRACKER from the calculator (/calc/?go=avg): it leaves one request in localStorage and opens this page.
      The coils go in here, through addCoil(), so they count like any other coil. Used once, then deleted. */
   (function takeInbox() {

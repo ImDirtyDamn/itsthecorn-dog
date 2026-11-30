@@ -1,11 +1,12 @@
 /* Draw Rate Tracker phone app - service worker.
    Cache-first, versioned. The version is a hash of the app files, so any change
    to them makes a new cache and the old one is deleted on activate. */
-var CACHE = "draw-rate-app-draw-20261125-v26";
+var CACHE = "draw-rate-app-draw-20261130-v27";
 var ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./paycheck.js",                  // PAYCHECK ESTIMATE math (inputs stay on this device)
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-192.png",
