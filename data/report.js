@@ -13,14 +13,16 @@
   /* pg: where a section prints. "summary" = page 1, "tables" = page 2, "appendix" = extra pages after that.
      on: on by default. Old saved layouts (v1) are swapped for this default once (see normLayout). */
   var SECTIONS = [
-    { id: "kpi", pg: "summary", on: 1, title: "Summary", charts: ["tiles"], cols: [["lbs", "Output", 1], ["lbhr", "Avg lb/hr", 1], ["pct", "% of goal (rated shifts)", 1], ["down", "Downtime and running %", 1], ["coils", "Coils drawn", 1], ["shifts", "Shifts", 1], ["under", "Shifts under goal", 0], ["noreason", "Under goal, no reason", 0], ["avgcoil", "Average coil weight", 0], ["split", "Coils split", 0], ["goal", "Goal (lbs)", 0], ["util", "Running vs down %", 0]] },
-    { id: "machine", pg: "tables", on: 1, title: "By Draw", charts: ["table", "bar"], tbl: 0, cols: [["shifts", "Shifts", 1], ["lbs", "Output (lbs)", 1], ["coils", "Coils", 1], ["hrs", "Run hr", 1], ["lbhr", "Lb/hr", 1], ["goalrate", "Goal lb/hr", 0], ["pct", "% of goal", 1], ["down", "Down hr", 1], ["util", "Running %", 0], ["reasons", "Top downtime reasons", 0], ["ops", "Operator time share", 0]] },
-    { id: "operator", pg: "tables", on: 1, title: "By operator", charts: ["table", "bar"], tbl: 0, cols: [["shifts", "Shifts", 1], ["lbs", "Output (lbs)", 1], ["coils", "Coils", 1], ["hrs", "Run hr", 1], ["lbhr", "Lb/hr", 1], ["pct", "% of goal", 1], ["met", "Goal met", 1], ["down", "Down hr", 1], ["best", "Best shift", 0], ["worst", "Worst shift", 0], ["steady", "Consistency", 0]] },
+    /* the order Daniel asked for: totals for all shifts (lbs with coils, lb/hr), then by Draw, then by operator, then uptime vs downtime by Draw, operator and reason, then the rest */
+    { id: "kpi", pg: "summary", on: 1, title: "Totals, all shifts", charts: ["tiles"], cols: [["lbs", "Output (lbs, with coils)", 1], ["lbhr", "Avg lb/hr", 1], ["pct", "% of goal (rated shifts)", 1], ["down", "Downtime and running %", 1], ["coils", "Coils drawn", 1], ["shifts", "Shifts", 1], ["under", "Shifts under goal", 0], ["noreason", "Under goal, no reason", 0], ["avgcoil", "Average coil weight", 0], ["split", "Coils split", 0], ["goal", "Goal (lbs)", 0], ["util", "Running vs down %", 0]] },
+    { id: "machine", pg: "summary", on: 1, title: "By Draw", charts: ["table", "bar"], tbl: 0, cols: [["lbs", "Output (lbs)", 1], ["coils", "Coils", 1], ["lbhr", "Lb/hr", 1], ["shifts", "Shifts", 1], ["hrs", "Run hr", 1], ["goalrate", "Goal lb/hr", 0], ["pct", "% of goal", 1], ["down", "Down hr", 1], ["util", "Running %", 0], ["reasons", "Top downtime reasons", 0], ["ops", "Operator time share", 0]] },
+    { id: "operator", pg: "summary", on: 1, title: "By operator", charts: ["table", "bar"], tbl: 0, cols: [["lbs", "Output (lbs)", 1], ["coils", "Coils", 1], ["lbhr", "Lb/hr", 1], ["shifts", "Shifts", 1], ["hrs", "Run hr", 1], ["pct", "% of goal", 1], ["met", "Goal met", 1], ["down", "Down hr", 1], ["best", "Best shift", 0], ["worst", "Worst shift", 0], ["steady", "Consistency", 0]] },
+    { id: "updown", pg: "summary", on: 1, title: "Uptime vs downtime", charts: ["bar", "table"], tbl: 1 },
     { id: "underlist", pg: "appendix", on: 1, title: "Shifts under goal", charts: ["table"] },
+    { id: "flags", pg: "appendix", on: 1, title: "Needs a look: all flags", charts: ["list"] },
     { id: "notes", pg: "appendix", on: 1, title: "Maintenance notes and job tips", charts: ["table"] },
-    { id: "flags", pg: "appendix", title: "All flags", charts: ["list"] },
-    { id: "compare", pg: "appendix", title: "Change vs previous period", charts: ["table", "bar"] },
-    { id: "daily", pg: "appendix", title: "Daily output table", charts: ["table", "bar", "line"] },
+    { id: "daily", pg: "appendix", on: 1, title: "Daily output", charts: ["bar", "table", "line"], tbl: 1 },
+    { id: "compare", pg: "appendix", title: "Change vs the comparison period", charts: ["table", "bar"] },
     { id: "downreason", pg: "appendix", title: "Downtime by reason", charts: ["bar", "table", "pie"], tbl: 0 },
     { id: "downmach", pg: "appendix", title: "Downtime by Draw", charts: ["bar", "table", "pie"], tbl: 0 },
     { id: "downop", pg: "appendix", title: "Downtime by operator", charts: ["bar", "table", "pie"], tbl: 0 },
@@ -33,26 +35,27 @@
     { id: "coils", pg: "appendix", title: "Coils and splits", charts: ["table", "pie"] },
     { id: "size", pg: "appendix", title: "Output by size and grade", charts: ["table", "bar"], tbl: 0 }
   ];
-  var PAGES = [["summary", "Page 1: summary"], ["tables", "Page 2: Draws and operators"], ["appendix", "Appendix: extra pages"]];
-  function pgIdx(id) { var s = BYID[id]; return s ? ["summary", "tables", "appendix"].indexOf(s.pg) : 9; }
+
+  var PAGES = [["summary", "First pages: totals, Draws, operators, uptime vs downtime"], ["appendix", "Then the rest"]];
+  function pgIdx(id) { var s = BYID[id]; return s ? ["summary", "appendix"].indexOf(s.pg) : 9; }
   /* sections always print page group by page group; inside a group they keep the order picked */
   function groupSort(list) { return list.map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) { return pgIdx(a.s.id) - pgIdx(b.s.id) || a.i - b.i; }).map(function (x) { return x.s; }); }
   var BYID = {}; SECTIONS.forEach(function (s) { BYID[s.id] = s; });
   var RANGES = [["last7", "LAST 7 DAYS"], ["thisweek", "THIS WEEK"], ["lastweek", "LAST WEEK"], ["last30", "LAST 30 DAYS"], ["thismonth", "THIS MONTH"], ["lastmonth", "LAST MONTH"]];
 
-  var LAYOUT_V = 3; // 3: Coils column next to every lbs column (v2 layouts are kept, with Coils switched on once)
+  var LAYOUT_V = 4; // 4: new first-pages order (totals, Draws, operators, uptime vs downtime) and the comparison is opt-in; older layouts get the new default once and keep title, area line and dates
   function defaultLayout(only) {
-    return { v: LAYOUT_V, title: "Production Report", plant: "Draw Room", range: "last7", sections: SECTIONS.map(function (s) {
+    return { v: LAYOUT_V, title: "Production Report", plant: "Draw Room", range: "last7", compare: { mode: "off", from: "", to: "" }, sections: SECTIONS.map(function (s) {
       var cols = {}; (s.cols || []).forEach(function (c) { cols[c[0]] = !!c[2]; });
       return { id: s.id, on: only === "all" ? true : only ? only.indexOf(s.id) >= 0 : !!s.on, chart: s.charts[0], tbl: !!s.tbl, cols: cols };
     }) };
   }
   var PRESETS = [
     ["standard", "Standard weekly", null],
-    ["onepage", "Summary page only", ["kpi"]],
-    ["machines", "Draws focus", ["kpi", "machine", "downmach", "util", "share", "machops", "size"]],
-    ["downtime", "Downtime and misses", ["kpi", "machine", "operator", "underlist", "downreason", "downmach", "downop", "under", "flags"]],
-    ["operators", "Operators focus", ["kpi", "operator", "underlist", "notes", "machops", "shift"]],
+    ["onepage", "Totals page only", ["kpi"]],
+    ["machines", "Draws focus", ["kpi", "machine", "operator", "updown", "share", "machops", "size"]],
+    ["downtime", "Downtime and misses", ["kpi", "machine", "operator", "updown", "underlist", "downreason", "downmach", "downop", "under", "flags"]],
+    ["operators", "Operators focus", ["kpi", "machine", "operator", "updown", "underlist", "notes", "machops", "shift"]],
     ["everything", "Everything (long)", "all"]
   ];
   function preset(id) {
@@ -67,12 +70,18 @@
   }
   /* keep saved layouts working when sections are added or renamed later.
      A layout from before the v2 redesign gets the new default sections once; its title, area line and range are kept. */
+  function normCmp(c) {
+    c = c && typeof c === "object" ? c : {};
+    var mode = c.mode === "prev" || c.mode === "custom" ? c.mode : "off", f = pd(c.from) ? c.from : "", t = pd(c.to) ? c.to : "";
+    if (mode === "custom" && !(f && t)) mode = "prev";
+    return { mode: mode, from: f, to: t };
+  }
   function normLayout(L, keepOld) {
     var d = defaultLayout(); if (!L || typeof L !== "object" || !Array.isArray(L.sections)) return d;
     var head = { title: typeof L.title === "string" ? L.title.slice(0, 80) : d.title, plant: typeof L.plant === "string" ? L.plant.slice(0, 80) : d.plant,
-      range: RANGES.some(function (r) { return r[0] === L.range; }) || L.range === "custom" ? L.range : "last7" };
-    if (!(L.v >= 2) && !keepOld) { d.title = head.title; d.plant = head.plant; d.range = head.range; return d; }
-    var out = { v: LAYOUT_V, title: head.title, plant: head.plant, range: head.range, sections: [] }, seen = {};
+      range: RANGES.some(function (r) { return r[0] === L.range; }) || L.range === "custom" ? L.range : "last7", compare: normCmp(L.compare) };
+    if (!(L.v >= 4) && !keepOld) { d.title = head.title; d.plant = head.plant; d.range = head.range; d.compare = head.compare; return d; }
+    var out = { v: LAYOUT_V, title: head.title, plant: head.plant, range: head.range, compare: head.compare, sections: [] }, seen = {};
     L.sections.forEach(function (s) {
       var def = s && BYID[s.id]; if (!def || seen[s.id]) return; seen[s.id] = 1;
       var cols = {}; (def.cols || []).forEach(function (c) { cols[c[0]] = s.cols && typeof s.cols[c[0]] === "boolean" && !(c[0] === "coils" && !(L.v >= 3)) ? s.cols[c[0]] : !!c[2]; });
@@ -184,7 +193,10 @@
     var M = { from: o.from, to: o.to, days: o.from && o.to ? nDays(o.from, o.to) : null };
     M.shop = shopOf(logs, A.coils);
     var mach = {}, ops = {}, daily = {}, shift = {}, dow = {}, dReason = {}, dOp = {}, dMach = {}, uReason = {}, sizes = {}, repeatDt = {}, repeatPick = {};
-    function MA(k) { return mach[k] || (mach[k] = { key: k, label: mlabel(k), shifts: 0, gShifts: 0, lbs: 0, hlbs: 0, glbs: 0, ghrs: 0, hrs: 0, goal: 0, downMin: 0, coils: 0, reasons: {}, ops: {} }); }
+    /* which shifts each number comes from, so a point can be taken out of the view (data-logs on the screen, hover.js) */
+    var rid = { reason: {}, op: {}, mach: {}, under: {}, size: {} };
+    function tag(g, k, id) { (g[k] = g[k] || {})[id] = 1; }
+    function MA(k) { return mach[k] || (mach[k] = { key: k, label: mlabel(k), shifts: 0, gShifts: 0, lbs: 0, hlbs: 0, glbs: 0, ghrs: 0, hrs: 0, goal: 0, downMin: 0, coils: 0, reasons: {}, ops: {}, ids: {} }); }
     var checked = 0, coilNotes = 0, dayNotes = 0, underLines = 0;
     M.underList = [];
     logs.forEach(function (l) {
@@ -212,23 +224,24 @@
       if (D) checked++;
       var rsum = 0; rows.forEach(function (r) {
         var mn = num(r.minutes); if (!(mn > 0)) return; rsum += mn;
-        var rs = String(r.reason || "").trim() || "No reason given"; addTo(dReason, rs, mn);
+        var rs = String(r.reason || "").trim() || "No reason given"; addTo(dReason, rs, mn); tag(rid.reason, rs, l.id);
         var k = r.draw !== null && r.draw !== undefined && r.draw !== "" ? String(r.draw) : null;
         if (k) { addTo(MA(k).reasons, rs, mn); addTo(repeatDt, mlabel(k) + "|" + rs, 1); }
       });
-      if (dm - rsum > 0.5) addTo(dReason, "Not broken out", dm - rsum);
-      var asum = 0; (downBy[l.id] || rows).forEach(function (r) { var mn = num(r.minutes); if (!(mn > 0)) return; asum += mn; var k = mkey(r.draw); MA(k).downMin += mn; addTo(dMach, k === "none" ? "Not tied to one Draw" : mlabel(k), mn); });
-      if (dm - asum > 0.5) addTo(dMach, "Not tied to one Draw", dm - asum);
-      if (dm > 0) addTo(dOp, op, dm);
+      if (dm - rsum > 0.5) { addTo(dReason, "Not broken out", dm - rsum); tag(rid.reason, "Not broken out", l.id); }
+      var asum = 0; (downBy[l.id] || rows).forEach(function (r) { var mn = num(r.minutes); if (!(mn > 0)) return; asum += mn; var k = mkey(r.draw); MA(k).downMin += mn; addTo(dMach, k === "none" ? "Not tied to one Draw" : mlabel(k), mn); tag(rid.mach, k === "none" ? "Not tied to one Draw" : mlabel(k), l.id); });
+      if (dm - asum > 0.5) { addTo(dMach, "Not tied to one Draw", dm - asum); tag(rid.mach, "Not tied to one Draw", l.id); }
+      if (dm > 0) { addTo(dOp, op, dm); tag(rid.op, op, l.id); }
       // shifts per machine: every Draw the shift touched (machine rows, coil rows, or the draws list)
       var touched = {}; ms.forEach(function (m) { touched[mkey(m.draw)] = 1; }); cs.forEach(function (c) { touched[mkey(c.draw)] = 1; });
       String(l.draws || "").split(",").forEach(function (x) { if (/^\d+$/.test(x)) touched[x] = 1; });
-      Object.keys(touched).forEach(function (k) { if (mach[k]) { mach[k].shifts++; if (hasGoal[k]) mach[k].gShifts++; } });
+      Object.keys(touched).forEach(function (k) { if (mach[k]) { mach[k].shifts++; mach[k].ids[l.id] = 1; if (hasGoal[k]) mach[k].gShifts++; } });
+      if (!Object.keys(touched).length && mach.none) mach.none.ids[l.id] = 1;
       if (D && Array.isArray(D.coils)) D.coils.forEach(function (c) { if (String(c.note || "").trim()) coilNotes++; });
       if (String(l.day_notes || "").trim()) dayNotes++;
       // operators
-      var O = ops[op] || (ops[op] = { name: op, met: 0, shifts: 0, lbs: 0, coils: 0, hrs: 0, hlbs: 0, rlbs: 0, goal: 0, downMin: 0, under: 0, rated: 0, pcts: [], best: null, worst: null });
-      O.shifts++; O.lbs += lbs; O.coils += nCoils; O.downMin += dm; if (h > 0) { O.hrs += h; O.hlbs += lbs; } if (g > 0) { O.goal += g; O.rlbs += lbs; }
+      var O = ops[op] || (ops[op] = { name: op, met: 0, shifts: 0, lbs: 0, coils: 0, hrs: 0, hlbs: 0, rlbs: 0, goal: 0, downMin: 0, under: 0, rated: 0, pcts: [], best: null, worst: null, ids: {} });
+      O.ids[l.id] = 1; O.shifts++; O.lbs += lbs; O.coils += nCoils; O.downMin += dm; if (h > 0) { O.hrs += h; O.hlbs += lbs; } if (g > 0) { O.goal += g; O.rlbs += lbs; }
       if (l.goal_met === 0 || l.goal_met === 1) { O.rated++; if (l.goal_met === 0) O.under++; else O.met++; }
       if (pct !== null && (l.goal_met === 0 || l.goal_met === 1)) {
         O.pcts.push(pct); var s = { date: l.shift_date, pct: pct, lbhr: div(lbs, h) };
@@ -237,8 +250,8 @@
       // daily, shift, day of week
       var dd = pd(l.shift_date);
       [[daily, l.shift_date], [shift, l.shift_label ? String(l.shift_label) : "No shift label"], [dow, dd ? (dd.getDay() + 6) % 7 : 7]].forEach(function (p) {
-        var x = p[0][p[1]] || (p[0][p[1]] = { key: p[1], shifts: 0, gs: 0, lbs: 0, coils: 0, hrs: 0, hlbs: 0, rlbs: 0, goal: 0, downMin: 0, under: 0 });
-        x.shifts++; x.lbs += lbs; x.coils += nCoils; x.downMin += dm; if (h > 0) { x.hrs += h; x.hlbs += lbs; } if (g > 0) { x.goal += g; x.rlbs += lbs; x.gs++; } if (l.goal_met === 0) x.under++;
+        var x = p[0][p[1]] || (p[0][p[1]] = { key: p[1], shifts: 0, gs: 0, lbs: 0, coils: 0, hrs: 0, hlbs: 0, rlbs: 0, goal: 0, downMin: 0, under: 0, ids: {} });
+        x.ids[l.id] = 1; x.shifts++; x.lbs += lbs; x.coils += nCoils; x.downMin += dm; if (h > 0) { x.hrs += h; x.hlbs += lbs; } if (g > 0) { x.goal += g; x.rlbs += lbs; x.gs++; } if (l.goal_met === 0) x.under++;
       });
       // under goal
       var U = parseUnder(l.day_notes); if (U) underLines++;
@@ -246,19 +259,19 @@
       var SR = structReasons(l.under_reasons); if (SR) U = { picks: SR, typed: U ? U.typed : "" };
       if (l.goal_met === 0) {
         var why;
-        if (U && U.picks.length) { U.picks.forEach(function (p) { addTo(uReason, p, 1); addTo(repeatPick, p, 1); }); why = U.picks.join(", ") + (U.typed ? ". " + U.typed : ""); }
-        else if (U) { addTo(uReason, "Typed reason only", 1); why = U.typed; }
-        else if (String(l.day_notes || "").trim()) { addTo(uReason, "Day notes only, no pick", 1); why = "See day notes"; }
-        else if (dm > 0) { addTo(uReason, "Downtime logged, no pick", 1); why = "Downtime: " + Math.round(dm) + " min"; }
-        else { addTo(uReason, "No reason given", 1); why = "NO REASON GIVEN"; }
+        if (U && U.picks.length) { U.picks.forEach(function (p) { addTo(uReason, p, 1); tag(rid.under, p, l.id); addTo(repeatPick, p, 1); }); why = U.picks.join(", ") + (U.typed ? ". " + U.typed : ""); }
+        else if (U) { addTo(uReason, "Typed reason only", 1); tag(rid.under, "Typed reason only", l.id); why = U.typed; }
+        else if (String(l.day_notes || "").trim()) { addTo(uReason, "Day notes only, no pick", 1); tag(rid.under, "Day notes only, no pick", l.id); why = "See day notes"; }
+        else if (dm > 0) { addTo(uReason, "Downtime logged, no pick", 1); tag(rid.under, "Downtime logged, no pick", l.id); why = "Downtime: " + Math.round(dm) + " min"; }
+        else { addTo(uReason, "No reason given", 1); tag(rid.under, "No reason given", l.id); why = "NO REASON GIVEN"; }
         var notes = String(l.day_notes || "").replace(/^Under goal:.*$/m, "").trim();
         M.underList.push({ id: l.id, date: l.shift_date, operator: op, shift: l.shift_label || "", draws: String(l.draws || "").split(",").filter(Boolean).map(function (d) { return "Draw " + d; }).join(", "), lbs: lbs, goal: g, pct: pct, why: why, notes: notes, none: noReason(l) });
       }
     });
     (A.coils || []).forEach(function (c) {
       var k = (c.finish ? String(c.finish) : "?") + "|" + (c.grade ? String(c.grade).toUpperCase() : "");
-      var x = sizes[k] || (sizes[k] = { finish: c.finish || "-", grade: c.grade ? String(c.grade).toUpperCase() : "-", lbs: 0, coils: 0 });
-      x.lbs += num(c.weight); x.coils += coilsOf(c);
+      var x = sizes[k] || (sizes[k] = { finish: c.finish || "-", grade: c.grade ? String(c.grade).toUpperCase() : "-", lbs: 0, coils: 0, ids: {} });
+      x.ids[c.log_id] = 1; x.lbs += num(c.weight); x.coils += coilsOf(c);
     });
     function fin(x) { x.lbhr = div(x.hlbs, x.hrs); x.pct = x.goal > 0 ? x.rlbs / x.goal * 100 : null; return x; }
     M.machines = Object.keys(mach).map(function (k) {
@@ -280,12 +293,14 @@
     M.shifts = Object.keys(shift).sort().map(function (k) { return fin(shift[k]); });
     M.dow = Object.keys(dow).sort().map(function (k) { var x = fin(dow[k]); x.label = k === "7" ? "No date" : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][+k]; return x; });
     M.downReasons = listOf(dReason); M.downOps = listOf(dOp); M.downMach = listOf(dMach);
+    [[M.downReasons, rid.reason], [M.downOps, rid.op], [M.downMach, rid.mach]].forEach(function (p) { p[0].forEach(function (x) { x.ids = p[1][x.label] || {}; }); });
     var order = WHY.concat(["Typed reason only", "Day notes only, no pick", "Downtime logged, no pick", "No reason given"]);
     M.underReasons = listOf(uReason, function (a, b) { return b.v - a.v || ((order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99)); });
+    M.underReasons.forEach(function (x) { x.ids = rid.under[x.label] || {}; });
     M.underList.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.operator < b.operator ? -1 : 1; });
     var sz = Object.keys(sizes).map(function (k) { return sizes[k]; }).sort(function (a, b) { return b.lbs - a.lbs; }), szt = sz.reduce(function (a, x) { return a + x.lbs; }, 0);
     sz.forEach(function (x) { x.share = szt > 0 ? x.lbs / szt * 100 : 0; });
-    if (sz.length > 15) { var rest = sz.slice(14); sz = sz.slice(0, 14); sz.push({ finish: "All others (" + rest.length + ")", grade: "", lbs: rest.reduce(function (a, x) { return a + x.lbs; }, 0), coils: rest.reduce(function (a, x) { return a + x.coils; }, 0), share: rest.reduce(function (a, x) { return a + x.share; }, 0) }); }
+    if (sz.length > 15) { var rest = sz.slice(14); sz = sz.slice(0, 14); sz.push({ finish: "All others (" + rest.length + ")", grade: "", lbs: rest.reduce(function (a, x) { return a + x.lbs; }, 0), coils: rest.reduce(function (a, x) { return a + x.coils; }, 0), share: rest.reduce(function (a, x) { return a + x.share; }, 0), ids: rest.reduce(function (a, x) { return Object.assign(a, x.ids); }, {}) }); }
     M.sizes = sz;
     var tips = o.tips ? o.tips.filter(function (t) { return t.date >= o.from && t.date <= o.to; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }) : null;
     M.notes = { dayNotes: dayNotes, underLines: underLines, coilNotes: coilNotes, checked: checked, total: logs.length, tips: tips, capped: !!(o.tips && o.tips.capped) };
@@ -309,8 +324,9 @@
       F.push({ t: "Possible duplicate: " + dmid(a.shift_date) + ", " + (String(a.operator || "").trim() || "Unknown") + " on Draw " + both.join(", Draw ") + " was sent twice (" + f0(num(a.total_lbs)) + " lb and " + f0(num(b.total_lbs)) + " lb). Both are counted in every total. Delete one in Logs." });
     }); });
     M.flags = F;
-    M.prev = o.prev && (o.prev.logs || []).length ? shopOf(o.prev.logs, o.prev.coils || []) : null;
-    M.prevRange = o.prevFrom ? { from: o.prevFrom, to: o.prevTo } : null;
+    M.cmpOn = !!o.compare;   // the comparison is opt-in: with it off nothing is compared anywhere
+    M.prev = M.cmpOn && o.prev && (o.prev.logs || []).length ? shopOf(o.prev.logs, o.prev.coils || []) : null;
+    M.prevRange = M.cmpOn && o.prevFrom ? { from: o.prevFrom, to: o.prevTo } : null;
     M.uneven = !!(M.prev && M.prev.shifts && Math.abs(M.shop.shifts - M.prev.shifts) / Math.max(M.shop.shifts, M.prev.shifts) > 0.25);
     if (M.uneven) F.push({ t: "The previous period has " + M.prev.shifts + " shifts logged and this one has " + M.shop.shifts + ", so total lbs, downtime and coils are not a fair comparison. Output per shift changed " + (M.shop.perShift >= M.prev.perShift ? "+" : "") + f1((M.shop.perShift - M.prev.perShift) / M.prev.perShift * 100) + "%." });
     return M;
@@ -322,15 +338,15 @@
      otherwise the change is per shift. Lb/hr and % of goal are rates, so they always compare. */
   function sg(v, f) { return (v >= 0 ? "+" : "-") + f(Math.abs(v)); }
   function summarize(M) {
-    var S = M.shop, P = M.prev, even = !!(P && !M.uneven), tiles = {};
+    var S = M.shop, P = M.cmpOn ? M.prev : null, even = !!(P && !M.uneven), tiles = {}, cl = fc(S.coils) + " coils";
     function ch(a, b) { return b ? (a - b) / Math.abs(b) * 100 : null; }
     var perCh = P ? ch(S.perShift, P.perShift) : null;
-    tiles.lbs = { label: "Output", value: f0(S.lbs) + " lb", sub: !P ? f0(S.perShift) + " lb per shift" : even ? sg(ch(S.lbs, P.lbs), f1) + "% vs before" : f0(S.perShift) + " lb/shift, " + sg(perCh, f1) + "% per shift", good: P ? (even ? S.lbs >= P.lbs : perCh >= 0) : null };
+    tiles.lbs = { label: "Output", value: f0(S.lbs) + " lb", sub: !P ? cl + " \u00b7 " + f0(S.perShift) + " lb per shift" : even ? cl + " \u00b7 " + sg(ch(S.lbs, P.lbs), f1) + "% vs before" : cl + " \u00b7 " + f0(S.perShift) + " lb/shift, " + sg(perCh, f1) + "% per shift", good: P ? (even ? S.lbs >= P.lbs : perCh >= 0) : null };
     tiles.lbhr = { label: "Avg lb/hr", value: f0(S.lbhr), sub: P && P.lbhr !== null && S.lbhr !== null ? sg(S.lbhr - P.lbhr, f0) + " vs before" : "all lbs / all run hours", good: P && P.lbhr !== null && S.lbhr !== null ? S.lbhr >= P.lbhr : null };
     tiles.pct = { label: "% of goal", value: S.pct !== null ? fp(S.pct) : "no goal", sub: S.goalShifts + " of " + S.shifts + " shifts rated" + (S.rated ? " (" + S.met + " met, " + S.under + " under)" : ""), good: S.pct !== null ? S.pct >= 100 : null };
     tiles.down = { label: "Downtime", value: fh(S.downMin) + " hr", sub: (S.util !== null ? fp(S.util) + " running" : "no run hours") + (even ? ", " + sg((S.downMin - P.downMin) / 60, f1) + " hr" : ""), good: even ? S.downMin <= P.downMin : null };
     tiles.coils = { label: "Coils drawn", value: fc(S.coils), sub: S.avgCoil !== null ? "avg " + f0(S.avgCoil) + " lb per coil" : "halves count as 1/2", good: null };
-    tiles.shifts = { label: "Shifts", value: f0(S.shifts), sub: P ? P.shifts + " the period before" + (M.uneven ? " (not comparable)" : "") : "none the period before", good: null };
+    tiles.shifts = { label: "Shifts", value: f0(S.shifts), sub: P ? P.shifts + " the period before" + (M.uneven ? " (not comparable)" : "") : M.cmpOn ? "none the period before" : "logged in this period", good: null };
     tiles.under = { label: "Under goal", value: f0(S.under), sub: "of " + S.rated + " rated shifts", good: null };
     tiles.noreason = { label: "Under goal, no reason", value: f0(S.noreason), sub: S.noreason ? "see flags" : "every miss explained", good: S.noreason ? false : null };
     tiles.avgcoil = { label: "Avg coil weight", value: f0(S.avgCoil) + " lb", sub: "coil-row lbs / coils drawn", good: null };
@@ -338,11 +354,12 @@
     tiles.goal = { label: "Goal", value: f0(S.goal) + " lb", sub: "for the " + S.goalShifts + " rated shift" + (S.goalShifts === 1 ? "" : "s"), good: null };
     tiles.util = { label: "Running vs down", value: fp(S.util), sub: "running share of run + down", good: null };
     // the comparison line
-    var cmp;
-    if (!P) cmp = { kind: "none", head: "Nothing to compare", text: M.prevRange ? "No shifts logged in the period before (" + rangeText(M.prevRange.from, M.prevRange.to) + "), so there is nothing to compare." : "No period before to compare." };
+    var cmp = null;
+    if (!M.cmpOn) cmp = null;
+    else if (!P) cmp = { kind: "none", head: "Nothing to compare", text: M.prevRange ? "No shifts logged in the period before (" + rangeText(M.prevRange.from, M.prevRange.to) + "), so there is nothing to compare." : "No period before to compare." };
     else if (M.uneven) cmp = { kind: "uneven", head: "Previous period incomplete", text: P.shifts + " shifts logged then vs " + S.shifts + " now, so totals are not compared. Per shift, output went from " + f0(P.perShift) + " to " + f0(S.perShift) + " lb (" + sg(perCh, f1) + "%)." + (P.lbhr !== null && S.lbhr !== null ? " Lb/hr went from " + f0(P.lbhr) + " to " + f0(S.lbhr) + "." : "") };
     else cmp = { kind: "even", head: "Vs the period before", text: P.shifts + " shifts then vs " + S.shifts + " now. Output " + sg(ch(S.lbs, P.lbs), f1) + "%, lb/hr " + (P.lbhr !== null && S.lbhr !== null ? sg(S.lbhr - P.lbhr, f0) : "-") + ", % of goal " + (P.pct !== null && S.pct !== null ? sg(S.pct - P.pct, f1) + " pts" : "-") + ", downtime " + sg((S.downMin - P.downMin) / 60, f1) + " hr." };
-    if (P && M.prevRange) cmp.range = rangeText(M.prevRange.from, M.prevRange.to);
+    if (cmp && P && M.prevRange) cmp.range = rangeText(M.prevRange.from, M.prevRange.to);
     // top flags: duplicates, misses with no reason, shifts with no goal, then everything else
     var top = [];
     if (M.dups.length) top.push({ kind: "dup", title: M.dups.length === 1 ? "Possible duplicate" : M.dups.length + " possible duplicates", text: M.dups.slice(0, 2).map(function (d) { return dmid(d.a.shift_date) + ", " + (crewName(d.a.operator) || "Unknown") + " on Draw " + d.draws.join(", Draw ") + " sent twice (" + f0(num(d.a.total_lbs)) + " and " + f0(num(d.b.total_lbs)) + " lb)"; }).join("; ") + (M.dups.length > 2 ? "; and " + (M.dups.length - 2) + " more" : "") + ". Both count in every total. Delete one in Logs." });
@@ -419,7 +436,7 @@
     /* horizontal bars: items {label, v, txt, c} */
     function hbar(items, o) {
       o = o || {}; if (!items.length) return empty();
-      var lw = o.lw || 150, vw = 112, bw = CW - lw - vw - 8, mx = o.max || Math.max.apply(null, items.map(function (i) { return i.v; }));
+      var lw = o.lw || 150, vw = o.vw || 112, bw = CW - lw - vw - 8, mx = o.max || Math.max.apply(null, items.map(function (i) { return i.v; }));
       font(8.8, "normal", INK);
       var LN = items.map(function (it) { return wrap(it.label, lw - 10, 3); }), H = LN.map(function (ln) { return Math.max(18, ln.length * 10.4 + 7.6); });
       need(Math.min(200, H.reduce(function (a, b) { return a + b; }, 0)) + (o.ref ? 12 : 0));
@@ -521,8 +538,8 @@
     }
     function groupSec(sec, G) {
       if (!G.length) return empty();
-      if (sec.chart === "bar") hbar(G.map(function (g) { return { label: g.label, v: g.x.lbs, txt: f0(g.x.lbs) + " lb  " + fp(g.x.pct), c: PAL[0] }; }), { lw: 90 });
-      else if (sec.chart === "pie") pie(G.map(function (g, i) { return { label: g.label, v: g.x.lbs, txt: f0(g.x.lbs) + " lb", c: PAL[i % PAL.length] }; }));
+      if (sec.chart === "bar") hbar(G.map(function (g) { return { label: g.label, v: g.x.lbs, txt: f0(g.x.lbs) + " lb \u00b7 " + fc(g.x.coils) + " coils  " + fp(g.x.pct), c: PAL[0] }; }), { lw: 90, vw: 190 });
+      else if (sec.chart === "pie") pie(G.map(function (g, i) { return { label: g.label, v: g.x.lbs, txt: f0(g.x.lbs) + " lb \u00b7 " + fc(g.x.coils) + " coils", c: PAL[i % PAL.length] }; }));
       if (sec.chart === "table" || sec.tbl) groupTable(G);
     }
     function distSec(sec, list, kh, unit, colorOf) {
@@ -553,47 +570,30 @@
             y += th + gap;
           }
         }
-        // the comparison with the period before
-        font(8.8, "normal", INK); var cl = wrap(Z.cmp.text, CW - 24), ch = cl.length * 11 + 22; need(ch + 8);
-        doc.setFillColor.apply(doc, Z.cmp.kind === "uneven" ? [253, 246, 232] : SOFT); doc.rect(ML, y, CW, ch, "F");
-        doc.setFillColor.apply(doc, Z.cmp.kind === "uneven" ? WARN : ACC); doc.rect(ML, y, 3.5, ch, "F");
-        font(7.6, "bold", Z.cmp.kind === "uneven" ? WARN : DIM); txt((Z.cmp.head + (Z.cmp.range ? " (" + Z.cmp.range + ")" : "")).toUpperCase(), ML + 12, y + 12);
-        font(8.8, "normal", INK); doc.text(cl, ML + 12, y + 24); y += ch + 14;
-        // two columns: what needs a look, and where the downtime went
-        var gap2 = 20, cw2 = (CW - gap2) / 2, xL = ML, xR = ML + cw2 + gap2, y0 = y, yl, yr;
-        // left
-        sub("Needs a look", xL, cw2, Z.allFlags.length ? Z.allFlags.length + " flag" + (Z.allFlags.length === 1 ? "" : "s") : ""); yl = y0 + 22;
-        if (!Z.flags.length) { font(9, "normal", GOOD); doc.text(wrap("Nothing flagged. No repeats, every miss has a reason, every shift has a goal.", cw2 - 4), xL, yl + 8); yl += 26; }
-        Z.flags.forEach(function (f) {
-          var col = f.kind === "dup" || f.kind === "noreason" ? BAD : f.kind === "nogoal" ? WARN : DIM;
-          doc.setFillColor.apply(doc, col); doc.rect(xL, yl + 1.5, 6, 6, "F");
-          var tl = f.title ? (font(9, "bold", INK), wrap(f.title, cw2 - 14)) : [];
-          if (tl.length) { font(9, "bold", INK); doc.text(tl, xL + 12, yl + 7.5); yl += tl.length * 11; }
-          font(8.4, "normal", f.title ? DIM : INK); var bl = wrap(f.text, cw2 - 14, 5); doc.text(bl, xL + 12, yl + (tl.length ? 6.5 : 7.5)); yl += bl.length * 10.2 + 10;
-        });
-        if (Z.moreFlags) { font(8, "italic", DIM); txt("+" + Z.moreFlags + " more: turn on All flags in the appendix.", xL + 12, yl + 4); yl += 14; }
-        // right
-        sub("Top downtime", xR, cw2, S.downMin > 0 ? fh(S.downMin) + " hr total" : ""); yr = y0 + 22;
-        if (!Z.down.length) { font(9, "normal", DIM); txt("No downtime logged.", xR, yr + 8); yr += 22; }
-        var dmax = Z.down.length ? Z.down[0].v : 1;
-        Z.down.forEach(function (d, k) {
-          var grey = d.label === "Not broken out" || d.label === "No reason given";
-          font(9, "bold", DIM); txt((k + 1) + ".", xR, yr + 8);
-          font(9, "bold", grey ? DIM : INK); var ll = wrap(grey && d.label === "Not broken out" ? "No reason written (logged as a shift total)" : d.label, cw2 - 86, 3); doc.text(ll, xR + 14, yr + 8);
-          font(9, "bold", INK); txt(fh(d.v) + " hr", xR + cw2, yr + 8, { align: "right" }); font(7.6, "normal", DIM); txt(Math.round(d.v / S.downMin * 100) + "% of downtime", xR + cw2, yr + 18, { align: "right" });
-          var by = yr + Math.max(ll.length * 10.4, 12) + 1; doc.setFillColor(238, 241, 244); doc.rect(xR + 14, by, cw2 - 86, 4, "F"); doc.setFillColor.apply(doc, grey ? [173, 181, 189] : BAD); doc.rect(xR + 14, by, (cw2 - 86) * d.v / dmax, 4, "F");
-          yr = by + 14;
-        });
-        if (Z.moreDown) { font(8, "italic", DIM); txt("+" + Z.moreDown + " more: turn on Downtime by reason in the appendix.", xR + 14, yr + 2); yr += 12; }
-        y = Math.max(yl, yr) + 8;
-        // daily output
-        if (M.daily.length) {
-          var hh = 196; if (y + 24 + hh > BOT) hh = Math.max(140, BOT - y - 26);
-          need(24 + hh); sub("Daily output", ML, CW, M.daily.length + " day" + (M.daily.length === 1 ? "" : "s") + " with logs"); y += 20;
-          var anyG = M.daily.some(function (d) { return d.gs && d.gs === d.shifts; });
-          trend(M.daily.map(function (d) { var dd = pd(d.key); return { label: M.daily.length <= 10 && dd ? DOW[dd.getDay()] + " " + (dd.getMonth() + 1) + "/" + dd.getDate() : dshort(d.key), v: d.lbs, g: d.gs && d.gs === d.shifts ? d.goal : null, sub: d.shifts + " shift" + (d.shifts === 1 ? "" : "s"), sub2: fc(d.coils) + " coil" + (d.coils === 1 ? "" : "s") }; }), "bar",
-            { h: hh, subs: M.daily.length <= 16, leg: [{ l: "Output (lbs)", c: PAL[0] }].concat(anyG ? [{ l: "Goal (black tick, only on days where every shift had a goal)", c: "#212529" }] : []) });
+        // the comparison with another period: only when it was asked for
+        if (Z.cmp) {
+          font(8.8, "normal", INK); var cl = wrap(Z.cmp.text, CW - 24), ch = cl.length * 11 + 22; need(ch + 8);
+          doc.setFillColor.apply(doc, Z.cmp.kind === "uneven" ? [253, 246, 232] : SOFT); doc.rect(ML, y, CW, ch, "F");
+          doc.setFillColor.apply(doc, Z.cmp.kind === "uneven" ? WARN : ACC); doc.rect(ML, y, 3.5, ch, "F");
+          font(7.6, "bold", Z.cmp.kind === "uneven" ? WARN : DIM); txt((Z.cmp.head + (Z.cmp.range ? " (" + Z.cmp.range + ")" : "")).toUpperCase(), ML + 12, y + 12);
+          font(8.8, "normal", INK); doc.text(cl, ML + 12, y + 24); y += ch + 14;
         }
+      },
+      /* uptime vs downtime: by Draw, by operator, then downtime by reason */
+      updown: function (sec) {
+        var chartOn = sec.chart !== "table", tblOn = sec.chart === "table" || sec.tbl;
+        function ud(title, rows, kh, right) {
+          need(70); sub(title, ML, CW, right || ""); y += 20;
+          if (!rows.length) return empty();
+          if (chartOn) stack(rows.map(function (r) { return { label: r.label, bold: r.bold, parts: [{ v: r.run, c: "#3a8f5c" }, { v: r.down, c: "#c0504d" }] }; }), [{ l: "Running", c: "#3a8f5c" }, { l: "Down", c: "#c0504d" }]);
+          if (tblOn) table([{ h: kh }, { h: "Running hrs", r: 1 }, { h: "Down hrs", r: 1 }, { h: "Running %", r: 1 }], rows.map(function (r) { return [r.label, f1(r.run), f1(r.down), fp(r.run + r.down > 0 ? r.run / (r.run + r.down) * 100 : null)]; }), { bold: function (i) { return !!rows[i].bold; }, pad: 3.3 });
+        }
+        var shop = { label: "Whole shop", run: S.hrs, down: S.downMin / 60, bold: 1 };
+        ud("By Draw", [shop].concat(M.machines.filter(function (m) { return /^[1-9]$/.test(m.key) && (m.hrs > 0 || m.downMin > 0); }).map(function (m) { return { label: m.label, run: m.hrs, down: m.downMin / 60 }; })), "Draw");
+        ud("By operator", [shop].concat(M.ops.filter(function (o) { return o.hrs > 0 || o.downMin > 0; }).map(function (o) { return { label: o.name, run: o.hrs, down: o.downMin / 60 }; })), "Operator");
+        need(70); sub("Downtime by reason", ML, CW, S.downMin > 0 ? fh(S.downMin) + " hr total" : ""); y += 20;
+        distSec(sec, M.downReasons, "Reason", "min", function (l) { return l === "Not broken out" || l === "No reason given" ? "#adb5bd" : null; });
+        note("Running hours are the shift hours left after breaks and downtime. Downtime not tied to one Draw counts for the whole shop only. An operator's downtime is the downtime logged on the shifts they ran.");
       },
       compare: function (sec) {
         var P = M.prev; if (!P) return empty(M.prevRange ? "No shifts were logged in the previous period (" + rangeText(M.prevRange.from, M.prevRange.to) + "), so there is nothing to compare." : "No previous period to compare.");
@@ -637,15 +637,15 @@
           var rows = ms.map(function (m) { return C.map(function (c) { return c.f ? c.f(m) : m.label; }); }); rows.push(C.map(function (c) { return c.f ? c.f(tot) : "All Draws"; }));
           table(C, rows, { bold: function (i) { return i === rows.length - 1; }, dim: function (r, c) { return /no goal/.test(rows[r][c]); }, fs: C.length > 8 ? 8 : 8.6, pad: 3.3 });
           var ol = other.reduce(function (a, m) { return a + m.lbs; }, 0);
-          note("% of goal counts only shifts with a goal rate; (3 of 11) means 3 of that Draw's 11 shifts had one. Lb/hr is per machine, so Draws run together as a pair each show their own share." + (ol > 0 ? " " + f0(ol) + " lb not tied to one Draw are in the shop totals but not in these rows." : "") + " The All Draws row uses shift hours, so it matches the summary.");
+          note("% of goal counts only shifts with a goal rate; (3 of 11) means 3 of that Draw's 11 shifts had one. Lb/hr is per machine, so Draws run together as a pair each show their own share." + (ol > 0 ? " " + f0(ol) + " lb not tied to one Draw are in the shop totals but not in these rows." : "") + "");
         }
       },
       share: function (sec) {
-        var it = M.machines.filter(function (m) { return m.lbs > 0 && /^[1-9]$/.test(m.key); }).map(function (m) { return { label: m.label, v: m.lbs, coils: m.coils, txt: f0(m.lbs) + " lb", c: machColor(m.key) }; });
+        var it = M.machines.filter(function (m) { return m.lbs > 0 && /^[1-9]$/.test(m.key); }).map(function (m) { return { label: m.label, v: m.lbs, coils: m.coils, txt: f0(m.lbs) + " lb \u00b7 " + fc(m.coils) + " coils", c: machColor(m.key) }; });
         if (!it.length) return empty();
         var t = it.reduce(function (a, x) { return a + x.v; }, 0);
         if (sec.chart === "pie") pie(it, { fmt: function (v) { return f0(v) + " lb"; } });
-        else if (sec.chart === "bar") hbar(it.map(function (x) { return { label: x.label, v: x.v, txt: f1(x.v / t * 100) + "%  " + x.txt, c: x.c }; }), { lw: 90 });
+        else if (sec.chart === "bar") hbar(it.map(function (x) { return { label: x.label, v: x.v, txt: f1(x.v / t * 100) + "%  " + x.txt, c: x.c }; }), { lw: 90, vw: 210 });
         if (sec.chart === "table" || sec.tbl) table([{ h: "Machine" }, { h: "Output (lbs)", r: 1 }, { h: "Coils", r: 1 }, { h: "Share of total", r: 1 }], it.map(function (x) { return [x.label, f0(x.v), fc(x.coils), fp(x.v / t * 100)]; }).concat([["All Draws", f0(t), fc(it.reduce(function (a, x) { return a + x.coils; }, 0)), "100.0%"]]), { bold: function (i) { return i === it.length; } });
       },
       machops: function (sec) {
@@ -669,7 +669,7 @@
           var list = M.ops.concat(M.ops.length > 1 ? [tot] : []);
           var rows = list.map(function (o) { return C.map(function (c) { return c.f ? c.f(o) : o.name; }); });
           table(C, rows, { fs: C.length > 8 ? 8 : 8.6, pad: 3.3, bold: function (i) { return M.ops.length > 1 && i === rows.length - 1; }, dim: function (r, c) { return /no goal/.test(rows[r][c]); } });
-          note("Sorted by output. % of goal and Goal met count only shifts with a goal rate. A crew is one row in any name order." + (on(sec, "steady") ? " Consistency is how much % of goal moves from shift to shift (standard deviation, in points); under 5 is steady." : ""));
+          note("Sorted by output. % of goal and Goal met count only shifts with a goal rate. Operators who ran together are listed as one crew." + (on(sec, "steady") ? " Consistency is how much % of goal moves from shift to shift (standard deviation, in points); under 5 is steady." : ""));
         }
       },
       shift: function (sec) { groupSec(sec, M.shifts.map(function (x) { return { label: x.key + (/^\d/.test(x.key) ? " shift" : ""), x: x }; })); },
@@ -693,7 +693,7 @@
         note("Running hours are the shift hours left after breaks and downtime. Downtime not tied to one machine counts for the whole shop only.");
       },
       under: function (sec) {
-        note(S.under + " of " + S.rated + " rated shifts were under goal (" + fp(S.underPct) + "). " + S.noreason + " had no reason at all. A shift with two picks counts under both.");
+        note(S.under + " of " + S.rated + " rated shifts were under goal (" + fp(S.underPct) + "). " + S.noreason + " had no reason at all. A shift with two reasons counts under both.");
         distSec(sec, M.underReasons, "Reason", "shifts", function (l) { return l === "No reason given" ? "#c0504d" : /no pick|only/.test(l) ? "#adb5bd" : null; });
       },
       underlist: function () {
@@ -703,12 +703,12 @@
       },
       coils: function (sec) {
         var full = S.rows - S.half - S.third;
-        if (sec.chart === "pie") pie([{ label: "Whole coils", v: full, txt: f0(full) + " rows", c: PAL[0] }, { label: "Cut in half", v: S.half, txt: f0(S.half) + " rows", c: PAL[1] }, { label: "Cut in thirds", v: S.third, txt: f0(S.third) + " rows", c: PAL[2] }]);
-        table([{ h: "Coils" }, { h: "Value", r: 1 }], [["Coils drawn (a half counts as 1/2)", fc(S.coils)], ["Average coil weight", f0(S.avgCoil) + " lb"], ["Card rows cut in half", f0(S.half)], ["Card rows cut in thirds", f0(S.third)], ["Share of card rows split", fp(S.splitPct)], ["Average coils per shift", f1(S.shifts ? S.coils / S.shifts : null)]]);
+        if (sec.chart === "pie") pie([{ label: "Whole coils", v: full, txt: f0(full) + " coils", c: PAL[0] }, { label: "Cut in half", v: S.half, txt: f0(S.half) + " coils", c: PAL[1] }, { label: "Cut in thirds", v: S.third, txt: f0(S.third) + " coils", c: PAL[2] }]);
+        table([{ h: "Coils" }, { h: "Value", r: 1 }], [["Coils drawn (a half counts as 1/2)", fc(S.coils)], ["Average coil weight", f0(S.avgCoil) + " lb"], ["Coils cut in half", f0(S.half)], ["Coils cut in thirds", f0(S.third)], ["Share of coils that were cut", fp(S.splitPct)], ["Average coils per shift", f1(S.shifts ? S.coils / S.shifts : null)]]);
       },
       size: function (sec) {
         if (!M.sizes.length) return empty();
-        if (sec.chart === "bar") hbar(M.sizes.map(function (x) { return { label: x.finish + (x.grade ? "  " + x.grade : ""), v: x.lbs, txt: f0(x.lbs) + " lb  " + Math.round(x.share) + "%", c: PAL[0] }; }), { lw: 130 });
+        if (sec.chart === "bar") hbar(M.sizes.map(function (x) { return { label: x.finish + (x.grade ? "  " + x.grade : ""), v: x.lbs, txt: f0(x.lbs) + " lb \u00b7 " + fc(x.coils) + " coils  " + Math.round(x.share) + "%", c: PAL[0] }; }), { lw: 130, vw: 190 });
         if (sec.chart === "table" || sec.tbl) table([{ h: "Finish size" }, { h: "Grade" }, { h: "Coils", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Share", r: 1 }], M.sizes.map(function (x) { return [x.finish, x.grade, fc(x.coils), f0(x.lbs), fp(x.share)]; }));
       },
       notes: function () {
@@ -718,7 +718,7 @@
         else { font(9, "italic", DIM); txt("No maintenance notes in this range.", ML + 2, y + 6); y += 20; }
         if (N.tips && N.tips.length) { need(60); sub("Job tips added", ML, CW, N.tips.length + (N.capped ? " or more" : "")); y += 20;
           table([{ h: "Day", w: 50 }, { h: "Operator", w: 80 }, { h: "Draw", w: 46 }, { h: "Job", w: 96 }, { h: "Tip" }], N.tips.map(function (t) { return [dshort(t.date), t.operator || "", t.machine || "", [t.start_size ? t.start_size + " to" : "", t.finish || "", t.grade || ""].filter(Boolean).join(" "), String(t.tip || "").slice(0, 600)]; }), { fs: 8.2 }); }
-        note(N.dayNotes + " shift" + (N.dayNotes === 1 ? " has" : "s have") + " day notes (under-goal ones are in the list above), " + N.coilNotes + " coil note" + (N.coilNotes === 1 ? "" : "s") + (N.checked < N.total ? " (from " + N.checked + " of " + N.total + " shifts read)" : "") + ", " + (N.tips ? N.tips.length + (N.capped ? " or more" : "") + " job tip" + (N.tips.length === 1 ? "" : "s") + " added." : "job tips not read."));
+        note(N.dayNotes + " shift" + (N.dayNotes === 1 ? " has" : "s have") + " day notes (under-goal ones are in the list above), " + N.coilNotes + " coil note" + (N.coilNotes === 1 ? "" : "s") + (N.checked < N.total ? " (checked on " + N.checked + " of " + N.total + " shifts)" : "") + ", " + (N.tips ? N.tips.length + (N.capped ? " or more" : "") + " job tip" + (N.tips.length === 1 ? "" : "s") + " added." : "job tips not included."));
       },
       flags: function () {
         var all = summarize(M).allFlags;
@@ -729,16 +729,22 @@
         y += 6;
       }
     };
-    var SUB = { kpi: S.shifts + " shifts logged", daily: M.daily.length + " days with logs", machine: M.machines.filter(function (m) { return /^[1-9]$/.test(m.key); }).length + " Draws ran", operator: M.ops.length + " operators and crews", underlist: M.underList.length + " shift" + (M.underList.length === 1 ? "" : "s"), flags: M.flags.length ? summarize(M).allFlags.length + " flagged" : "none" };
+    var SUB = { kpi: S.shifts + " shifts logged", updown: fh(S.hrs * 60) + " run hr, " + fh(S.downMin) + " down hr", daily: M.daily.length + " days with logs", machine: M.machines.filter(function (m) { return /^[1-9]$/.test(m.key); }).length + " Draws ran", operator: M.ops.length + " operators and crews", underlist: M.underList.length + " shift" + (M.underList.length === 1 ? "" : "s"), flags: M.flags.length ? summarize(M).allFlags.length + " flagged" : "none" };
 
     font(8.5, "normal", DIM);
     txt((info && info.filter ? "Showing: " + info.filter : "All operators, all Draws") + "    Shifts in range: " + S.shifts + (info && info.partial ? "    " + info.partial : ""), ML, y - 6);
     y += 6;
+    /* shifts the supervisor took out of the view before making this report: said plainly, never silently */
+    if (info && info.excluded && info.excluded.length) {
+      var xl = info.excluded, xs = xl.slice(0, 10).map(function (x) { return x.label; }).join("; ") + (xl.length > 10 ? "; and " + (xl.length - 10) + " more" : "");
+      font(8.5, "bold", WARN); var xln = wrap(xl.length + " shift" + (xl.length === 1 ? " was" : "s were") + " left out of every number in this report (removed from the view before it was made): " + xs + ". Nothing was deleted from the logs.", CW);
+      doc.text(xln, ML, y + 2); y += xln.length * 10.5 + 6;
+    }
     /* keep a section's heading on the same page as its first chart or table */
     function est(sec) {
       var c = sec.chart, n = { machine: M.machines.length, share: M.machines.length, machops: M.machines.length, operator: M.ops.length, shift: M.shifts.length, dow: M.dow.length,
         downreason: M.downReasons.length, downop: M.downOps.length, downmach: M.downMach.length, util: M.machines.length + 1, under: M.underReasons.length, size: M.sizes.length, compare: 10 }[sec.id] || 1;
-      if (sec.id === "kpi") return 80; if (sec.id === "flags") return 30;
+      if (sec.id === "kpi") return 80; if (sec.id === "flags") return 30; if (sec.id === "updown") return 110;
       var extra = sec.id === "under" || sec.id === "compare" ? 16 : 0;
       if (c === "line" || (c === "bar" && (sec.id === "daily" || sec.id === "dow"))) return 180;
       if (c === "pie") return sec.id === "machops" ? 140 : 170;
@@ -750,6 +756,7 @@
     var lastPg = null;
     groupSort(L.sections).forEach(function (sec) {
       if (!sec.on || !DRAW[sec.id]) return;
+      if (sec.id === "compare" && !M.cmpOn) return;
       var g = BYID[sec.id].pg;
       if (lastPg !== null && g !== lastPg) { page(); }
       if (g === "appendix" && lastPg !== "appendix") { font(8, "bold", DIM); txt("APPENDIX", ML, y + 2); y += 12; }
@@ -801,7 +808,10 @@
     var h = '<h3 style="margin-top:16px">REPORT</h3><p class="muted rp-help">Pick the dates and what goes on the sheet, then MAKE PDF. Your picks stay on this device, so next week the report comes out the same.</p>';
     h += '<div class="panel"><span class="lbl">Date range</span><div class="quick rp-quick">' + RANGES.map(function (r) { return '<button type="button" data-q="' + r[0] + '" class="' + (LAY.range === r[0] ? "on" : "") + '">' + r[1] + '</button>'; }).join("") + '</div>' +
       '<div class="row2"><div class="field"><label class="lbl" for="rp-from">From</label><input class="in" type="date" id="rp-from" value="' + esc(R.from) + '"></div><div class="field"><label class="lbl" for="rp-to">To</label><input class="in" type="date" id="rp-to" value="' + esc(R.to) + '"></div></div>' +
-      '<div class="muted rp-rtxt" id="rp-rtxt">' + esc(rangeText(R.from, R.to)) + ' (' + days + ' day' + (days === 1 ? "" : "s") + '). Compared with the ' + days + ' days before.</div>' +
+      '<div class="muted rp-rtxt" id="rp-rtxt">' + esc(rangeText(R.from, R.to)) + ' (' + days + ' day' + (days === 1 ? "" : "s") + ').</div>' +
+      '<span class="lbl" style="margin-top:12px">Compare with an earlier period</span><div class="seg" id="rp-cmp">' + [["off", "OFF"], ["prev", "PREVIOUS PERIOD"], ["custom", "PICK DATES"]].map(function (c) { return '<button type="button" data-c="' + c[0] + '" class="' + (LAY.compare.mode === c[0] ? "on" : "") + '">' + c[1] + '</button>'; }).join("") + '</div>' +
+      (LAY.compare.mode === "custom" ? '<div class="row2" style="margin-top:8px"><div class="field"><label class="lbl" for="rp-cfrom">Compare from</label><input class="in" type="date" id="rp-cfrom" value="' + esc(LAY.compare.from) + '"></div><div class="field"><label class="lbl" for="rp-cto">Compare to</label><input class="in" type="date" id="rp-cto" value="' + esc(LAY.compare.to) + '"></div></div>' : "") +
+      '<div class="muted rp-small" id="rp-ctxt">' + (LAY.compare.mode === "off" ? "Off: the report shows only this period, with no comparison numbers." : LAY.compare.mode === "prev" ? "Compared with " + esc(rangeText(addDays(R.from, -days), addDays(R.from, -1))) + ", the " + days + " days before." : "Compared with " + esc(rangeText(LAY.compare.from, LAY.compare.to)) + ".") + '</div>' +
       '<details class="filters rp-narrow"' + (narrow.open ? " open" : "") + '><summary>NARROW IT DOWN <span>' + (narrow.op || narrow.draw ? esc([narrow.op, narrow.draw ? "Draw " + narrow.draw : ""].filter(Boolean).join(", ")) : "optional") + '</span></summary><div class="row2"><div class="field"><label class="lbl" for="rp-op">Operator</label><select class="in" id="rp-op"><option value="">All operators</option>' +
       opsList.map(function (o) { return '<option' + (o === narrow.op ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("") + '</select></div>' +
       '<div class="field"><label class="lbl" for="rp-draw">Draw #</label><input class="in" id="rp-draw" inputmode="numeric" placeholder="all" value="' + esc(narrow.draw) + '"></div></div></details></div>';
@@ -812,10 +822,11 @@
       '<div class="rp-lay"><input class="in" id="rp-name" maxlength="40" placeholder="Weekly" aria-label="Layout name"><button type="button" id="rp-save">SAVE</button></div>' +
       '<div class="muted rp-small">Changes below save by themselves as your everyday layout. SAVE keeps a named copy you can switch back to.</div></div>';
     var pn = 0; LAY.sections = groupSort(LAY.sections);
-    h += '<span class="lbl rp-seclbl">Sections, in the order they print</span><div id="rp-secs">' + LAY.sections.map(function (s, i) {
-      var d = BYID[s.id], num = s.on ? ++pn + "." : "", prev = LAY.sections[i - 1], next = LAY.sections[i + 1];
+    var shownSecs = LAY.sections.filter(function (s) { return s.id !== "compare" || LAY.compare.mode !== "off"; });
+    h += '<span class="lbl rp-seclbl">Sections, in the order they print</span><div id="rp-secs">' + shownSecs.map(function (s, i) {
+      var d = BYID[s.id], num = s.on ? ++pn + "." : "", prev = shownSecs[i - 1], next = shownSecs[i + 1];
       var first = !prev || BYID[prev.id].pg !== d.pg, last = !next || BYID[next.id].pg !== d.pg;
-      var gl = first ? '<div class="rp-pg">' + esc(PAGES.filter(function (p) { return p[0] === d.pg; })[0][1]) + (d.pg === "appendix" ? ' <span>optional, off unless you turn them on</span>' : "") + '</div>' : "";
+      var gl = first ? '<div class="rp-pg">' + esc(PAGES.filter(function (p) { return p[0] === d.pg; })[0][1]) + (d.pg === "appendix" ? ' <span>some are on; the rest stay off until you turn them on</span>' : "") + '</div>' : "";
       return gl + rowHtml(s, i, d, num, first, last);
     }).join("") + '</div>';
     function rowHtml(s, i, d, num, first, last) {
@@ -826,6 +837,7 @@
           (d.cols ? '<details class="rp-cols"' + (openCols[s.id] ? " open" : "") + '><summary>' + (s.id === "kpi" ? "TILES" : "COLUMNS") + ' <span>' + d.cols.filter(function (c) { return s.cols[c[0]]; }).length + ' of ' + d.cols.length + '</span></summary><div class="rp-colgrid">' + d.cols.map(function (c) { return '<label class="rp-chk sm"><input type="checkbox" data-col="' + c[0] + '"' + (s.cols[c[0]] ? " checked" : "") + '><span>' + esc(c[1]) + '</span></label>'; }).join("") + '</div></details>' : "") : "") + '</div>';
     }
     h += '<div class="rp-allbtns"><button type="button" id="rp-all">ALL ON</button><button type="button" id="rp-none">ALL OFF</button><button type="button" id="rp-def">DEFAULT</button></div>';
+    if (root.Excl && root.Excl.count()) h += '<div class="snote" id="rp-excl">' + root.Excl.count() + ' shift' + (root.Excl.count() === 1 ? " is" : "s are") + ' removed from the view and will be left out of this report (the PDF says so). Use the POINTS REMOVED button at the bottom left to bring them back.</div>';
     h += '<button type="button" class="big solid" id="rp-build">MAKE PDF</button><div id="rp-status" class="muted rp-status" role="status"></div><div id="rp-ready" hidden><div class="row2"><button type="button" class="big solid" id="rp-dl">DOWNLOAD PDF</button><button type="button" class="big" id="rp-open">OPEN / PRINT</button></div></div>';
     var sy = window.scrollY; host.innerHTML = h; wire(); window.scrollTo(0, sy);
   }
@@ -834,12 +846,17 @@
     var q = function (s) { return host.querySelector(s); }, qa = function (s) { return Array.prototype.slice.call(host.querySelectorAll(s)); };
     qa(".rp-quick button").forEach(function (b) { b.onclick = function () { LAY.range = b.dataset.q; R = rangeOf(LAY.range); save(); stale(); render(); }; });
     ["#rp-from", "#rp-to"].forEach(function (id) { q(id).onchange = function () { var f = q("#rp-from").value, t = q("#rp-to").value; if (!pd(f) || !pd(t)) return; if (f > t) { var x = f; f = t; t = x; } R = { from: f, to: t }; LAY.range = "custom"; lsPut(RKEY, R); save(); stale(); render(); }; });
+    qa("#rp-cmp button").forEach(function (b) { b.onclick = function () {
+      var m = b.dataset.c, len = nDays(R.from, R.to);
+      LAY.compare.mode = m; if (m === "custom" && !(LAY.compare.from && LAY.compare.to)) { LAY.compare.from = addDays(R.from, -len); LAY.compare.to = addDays(R.from, -1); }
+      save(); stale(); render(); }; });
+    ["#rp-cfrom", "#rp-cto"].forEach(function (id) { if (!q(id)) return; q(id).onchange = function () { var f = q("#rp-cfrom").value, t = q("#rp-cto").value; if (!pd(f) || !pd(t)) return; if (f > t) { var x = f; f = t; t = x; } LAY.compare.from = f; LAY.compare.to = t; save(); stale(); render(); }; });
     q(".rp-narrow").ontoggle = function () { narrow.open = this.open; };
     q("#rp-op").onchange = function () { narrow.op = this.value; stale(); };
     q("#rp-draw").oninput = function () { narrow.draw = this.value.replace(/\D/g, ""); stale(); };
     q("#rp-title").oninput = function () { LAY.title = this.value; save(); stale(); };
     q("#rp-plant").oninput = function () { LAY.plant = this.value; save(); stale(); };
-    q("#rp-loadpreset").onclick = function () { var keep = { title: LAY.title, plant: LAY.plant, range: LAY.range }; LAY = preset(q("#rp-preset").value); LAY.title = keep.title; LAY.plant = keep.plant; LAY.range = keep.range; save(); stale(); render(); C.toast("Layout set"); };
+    q("#rp-loadpreset").onclick = function () { var keep = { title: LAY.title, plant: LAY.plant, range: LAY.range, compare: LAY.compare }; LAY = preset(q("#rp-preset").value); LAY.title = keep.title; LAY.plant = keep.plant; LAY.range = keep.range; LAY.compare = keep.compare; save(); stale(); render(); C.toast("Layout set"); };
     if (q("#rp-loadsaved")) {
       q("#rp-loadsaved").onclick = function () { var all = lsGet(NKEY, {}), n = q("#rp-saved").value; if (!all[n]) return; LAY = normLayout(all[n], true); if (LAY.range !== "custom") R = rangeOf(LAY.range); save(); stale(); render(); C.toast("Loaded " + n); };
       q("#rp-delsaved").onclick = function () { var all = lsGet(NKEY, {}), n = q("#rp-saved").value; if (!all[n] || !window.confirm("Delete the layout \"" + n + "\"?")) return; delete all[n]; lsPut(NKEY, all); render(); C.toast("Deleted"); };
@@ -847,7 +864,7 @@
     q("#rp-save").onclick = function () { var n = q("#rp-name").value.trim().slice(0, 40); if (!n) { q("#rp-name").focus(); C.toast("Type a name first"); return; } var all = lsGet(NKEY, {}); all[n] = JSON.parse(JSON.stringify(LAY)); lsPut(NKEY, all); render(); var s = q("#rp-saved"); if (s) s.value = n; C.toast("Saved \"" + n + "\""); };
     qa(".rp-sec").forEach(function (row) {
       var id = row.dataset.id, s = LAY.sections.filter(function (x) { return x.id === id; })[0];
-      function mv(dir) { var i = LAY.sections.indexOf(s), j = i + dir; if (j < 0 || j >= LAY.sections.length || BYID[LAY.sections[j].id].pg !== BYID[s.id].pg) return; LAY.sections.splice(i, 1); LAY.sections.splice(j, 0, s); save(); stale(); render();
+      function mv(dir) { var i = LAY.sections.indexOf(s), j = i + dir; if (j >= 0 && j < LAY.sections.length && LAY.sections[j].id === "compare" && LAY.compare.mode === "off") j += dir; if (j < 0 || j >= LAY.sections.length || BYID[LAY.sections[j].id].pg !== BYID[s.id].pg) return; LAY.sections.splice(i, 1); LAY.sections.splice(j, 0, s); save(); stale(); render();
         var b = host.querySelector('.rp-sec[data-id="' + id + '"] .rp-' + (dir < 0 ? "up" : "down")); if (b && b.disabled) b = host.querySelector('.rp-sec[data-id="' + id + '"] .rp-' + (dir < 0 ? "down" : "up")); if (b) b.focus({ preventScroll: true }); }
       row.querySelector(".rp-on").onchange = function () { s.on = this.checked; save(); stale(); render(); };
       row.querySelector(".rp-up").onclick = function () { mv(-1); };
@@ -858,7 +875,7 @@
       Array.prototype.forEach.call(row.querySelectorAll("input[data-col]"), function (cb) { cb.onchange = function () { s.cols[cb.dataset.col] = cb.checked; save(); stale(); var sp = row.querySelector(".rp-cols summary span"); if (sp) sp.textContent = BYID[id].cols.filter(function (c) { return s.cols[c[0]]; }).length + " of " + BYID[id].cols.length; }; });
     });
     q("#rp-all").onclick = function () { LAY.sections.forEach(function (s) { s.on = true; }); save(); stale(); render(); };
-    q("#rp-def").onclick = function () { var keep = { title: LAY.title, plant: LAY.plant, range: LAY.range }; LAY = defaultLayout(); LAY.title = keep.title; LAY.plant = keep.plant; LAY.range = keep.range; save(); stale(); render(); C.toast("Back to the standard layout"); };
+    q("#rp-def").onclick = function () { var keep = { title: LAY.title, plant: LAY.plant, range: LAY.range, compare: LAY.compare }; LAY = defaultLayout(); LAY.title = keep.title; LAY.plant = keep.plant; LAY.range = keep.range; LAY.compare = keep.compare; save(); stale(); render(); C.toast("Back to the standard layout"); };
     q("#rp-none").onclick = function () { LAY.sections.forEach(function (s) { s.on = false; }); save(); stale(); render(); };
     q("#rp-build").onclick = build;
     q("#rp-dl").onclick = function () { if (built) built.doc.save(built.name); };
@@ -878,9 +895,10 @@
     var on = {}; LAY.sections.forEach(function (s) { if (s.on) on[s.id] = s; });
     if (!Object.keys(on).length) { st.textContent = "Turn on at least one section."; return; }
     busy = true; btn.disabled = true; stale(); st.textContent = "Reading the logs\u2026";
-    var len = nDays(R.from, R.to), pf = addDays(R.from, -len), pt = addDays(R.from, -1), from = R.from, to = R.to;
+    var len = nDays(R.from, R.to), pf = addDays(R.from, -len), pt = addDays(R.from, -1), from = R.from, to = R.to, cm = LAY.compare || { mode: "off" }, cmpOn = cm.mode !== "off";
+    if (cm.mode === "custom" && pd(cm.from) && pd(cm.to)) { pf = cm.from; pt = cm.to; }
     function qs(f, t) { return "?from=" + f + "&to=" + t + (op ? "&operator=" + encodeURIComponent(op) : "") + (dr ? "&draw=" + dr : ""); }
-    var needDet = on.machine || on.downreason || on.downmach || on.notes || on.flags || on.util, needPrev = on.compare || on.kpi, partial = "";
+    var needDet = on.machine || on.downreason || on.downmach || on.notes || on.flags || on.util || on.updown, needPrev = cmpOn, partial = "";
     var A, P = null, D = {};
     loadLibs().then(function () {
       return Promise.all([C.api("/analyze" + qs(from, to)), needPrev ? C.api("/analyze" + qs(pf, pt)).catch(function () { return null; }) : null]);
@@ -899,9 +917,9 @@
           out.capped = r.some(function (x) { return x.length >= 50 && x.every(function (t) { return t.date >= from; }); }); return out; }).catch(function () { return null; });
     }).then(function (tips) {
       st.textContent = "Drawing the PDF\u2026";
-      var M = compute(A, { from: from, to: to, details: D, tips: tips, prev: P, prevFrom: pf, prevTo: pt });
+      var M = compute(A, { from: from, to: to, details: D, tips: tips, prev: P, prevFrom: pf, prevTo: pt, compare: cmpOn });
       var filt = [op ? "Operator: " + op : "", dr ? "Draw " + dr : ""].filter(Boolean).join(", ");
-      var doc = buildPdf(M, LAY, { filter: filt, partial: partial, generated: new Date() });
+      var doc = buildPdf(M, LAY, { filter: filt, partial: partial, excluded: A._excluded || [], generated: new Date() });
       var name = ((LAY.title || "Production Report").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "report") + "-" + from + "-to-" + to + ".pdf";
       var pages = doc.internal.getNumberOfPages();
       built = { doc: doc, name: name, model: M }; root.Report.last = built;
@@ -913,6 +931,8 @@
     }).then(function () { busy = false; var b = host.querySelector("#rp-build"); if (b) b.disabled = false; });
   }
 
-  var api = { summarize: summarize, groupSort: groupSort, PAGES: PAGES, crewName: crewName, coilsOf: coilsOf, fc: fc, show: show, compute: compute, buildPdf: buildPdf, parseUnder: parseUnder, parseProblems: parseProblems, rangeOf: rangeOf, preset: preset, normLayout: normLayout, defaultLayout: defaultLayout, SECTIONS: SECTIONS, PRESETS: PRESETS, WHY: WHY };
+  /* the shifts behind a number, as an HTML attribute for hover.js (REMOVE on the bubble): lg(group) -> ' data-logs="id,id"' */
+  function lg(x) { var ids = x && x.ids ? (Array.isArray(x.ids) ? x.ids : Object.keys(x.ids)) : []; return ids.length ? ' data-logs="' + ids.map(function (i) { return String(i).replace(/[&<>"',]/g, ""); }).join(",") + '"' : ""; }
+  var api = { lg: lg, summarize: summarize, groupSort: groupSort, PAGES: PAGES, crewName: crewName, coilsOf: coilsOf, fc: fc, show: show, compute: compute, buildPdf: buildPdf, parseUnder: parseUnder, parseProblems: parseProblems, rangeOf: rangeOf, preset: preset, normLayout: normLayout, defaultLayout: defaultLayout, SECTIONS: SECTIONS, PRESETS: PRESETS, WHY: WHY };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Report = api;
 })(typeof window !== "undefined" ? window : globalThis);

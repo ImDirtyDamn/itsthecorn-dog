@@ -125,7 +125,7 @@
       a.short += p.short || 0; a.lbs += p.lbs || 0; a.coils += p.coils || 0; a.hours += p.hours || 0; a.dt += p.dt || 0; a.logs[p.log_id] = 1;
       if (p.rated) { a.rlbs += p.lbs; a.rhours += p.hours; }
     });
-    return { lbs: a.lbs, coils: a.coils, hours: a.hours, dt: a.dt, short: a.short, shifts: Object.keys(a.logs).length, lbhr: a.rhours > 0 ? a.rlbs / a.rhours : null };
+    return { ids: Object.keys(a.logs), lbs: a.lbs, coils: a.coils, hours: a.hours, dt: a.dt, short: a.short, shifts: Object.keys(a.logs).length, lbhr: a.rhours > 0 ? a.rlbs / a.rhours : null };
   }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -354,7 +354,20 @@
   /* ---- SVG charts ---- */
   function niceMax(v) { if (!(v > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
   function yFmt(v) { return v >= 10000 ? Math.round(v / 1000) + "k" : v >= 1000 ? (Math.round(v / 100) / 10) + "k" : String(Math.round(v * 10) / 10); }
-  /* series: [{color, pts:[{x,y,tip}], dash, dots, width}] ; xs: {min,max,label(x)} */
+  /* hover bubbles on chart points: data-tip = what it is and its value (first line bold), data-why = how it is worked out (hover.js shows them) */
+  function tp(tip, why, ids) { return tip ? ' data-tip="' + esc(tip) + '"' + (why ? ' data-why="' + esc(why) + '"' : "") + lgs(ids) : ""; }
+  /* the shifts behind a point, so hover.js can offer REMOVE (view only) */
+  function lgs(ids) { ids = (ids || []).map(function (i) { return String(i).replace(/[&<>"',]/g, ""); }).filter(Boolean); return ids.length ? ' data-logs="' + ids.join(",") + '"' : ""; }
+  var METRIC_WHY = {
+    lbs: "Total pounds from the matching coil rows. Each shift\u2019s total lbs is split across its coil rows by coil weight.",
+    coils: "Coils drawn by the matching rows. A coil cut in half counts 1/2, in thirds 1/3.",
+    hours: "Run hours: the shift\u2019s hours left after breaks and downtime, split across rows by weight share.",
+    lbhr: "Pounds per run hour = total lbs \u00f7 total run hours of the matching rated shifts (never an average of averages).",
+    shifts: "Number of shifts (logs) with at least one matching coil row.",
+    dt: "Downtime hours logged for the matching rows. Downtime with no Draw is spread over the shift\u2019s rows.",
+    short: "Lbs short = goal lbs minus lbs made, on shifts that missed their goal."
+  };
+  /* series: [{color, pts:[{x,y,tip,why}], dash, dots, width}] ; xs: {min,max,label(x)} */
   function lineChart(el, series, xs, yLabel) {
     var W = Math.max(el.clientWidth || 320, 260), H = W < 480 ? 230 : 280, L = 44, R = 10, T = 14, B = 30;
     var ys = []; series.forEach(function (s) { s.pts.forEach(function (p) { if (p.y !== null) ys.push(p.y); }); });
@@ -368,10 +381,12 @@
     for (var t = 0; t < nT; t++) { var xv = Math.round(xs.min + (xs.max === xs.min ? 0 : span * t / Math.max(nT - 1, 1))); if (seen[xv]) continue; seen[xv] = 1;
       var xp = X(xv), anc = xp < L + 18 ? "start" : xp > W - R - 18 ? "end" : "middle";
       g += '<text x="' + (anc === "start" ? xp - 4 : anc === "end" ? W - 2 : xp) + '" y="' + (H - 9) + '" text-anchor="' + anc + '" class="ax">' + esc(xs.label(xv)) + '</text>'; }
-    series.forEach(function (s) {
+    /* trend lines first, so a real shift dot is never hidden under a trend end point (it must stay hoverable and removable) */
+    series.slice().sort(function (a, b) { return (b.dots === false) - (a.dots === false); }).forEach(function (s) {
       var pts = s.pts.filter(function (p) { return p.y !== null; }); if (!pts.length) return;
       if (pts.length > 1 || s.line) g += '<polyline fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 2.5) + '"' + (s.dash ? ' stroke-dasharray="' + s.dash + '"' : "") + ' points="' + pts.map(function (p) { return X(p.x).toFixed(1) + "," + Y(p.y).toFixed(1); }).join(" ") + '"/>';
-      if (s.dots !== false) pts.forEach(function (p) { g += '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4" fill="' + s.color + '"><title>' + esc(p.tip || "") + '</title></circle>'; });
+      if (s.dots !== false) pts.forEach(function (p) { g += '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4" fill="' + s.color + '" class="hit"' + tp(p.tip, p.why || s.why, p.ids) + '></circle>'; });
+      else pts.forEach(function (p) { if (p.tip) g += '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="7" fill="#000" fill-opacity="0" class="hit"' + tp(p.tip, p.why || s.why, p.ids) + '></circle>'; });
     });
     el.innerHTML = g + '</svg>';
   }
@@ -382,8 +397,9 @@
     var g = '<svg class="chart" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">';
     rows.forEach(function (r, i) {
       var y = i * rh + 3, w = Math.max((r.v || 0) / max * (W - lw - vw - 8), r.v ? 2 : 0);
-      g += '<text x="0" y="' + (y + 19) + '" class="bl"><title>' + esc(r.label) + '</title>' + esc(short(r.label, cw)) + '</text><rect x="' + lw + '" y="' + (y + 4) + '" width="' + w.toFixed(1) + '" height="' + (rh - 10) + '" fill="' + (r.color || "#39ff6a") + '"/>' +
-        '<text x="' + (lw + w + 6).toFixed(1) + '" y="' + (y + 19) + '" class="bv">' + esc(fmt(m, r.v)) + '</text>';
+      g += '<text x="0" y="' + (y + 19) + '" class="bl">' + esc(short(r.label, cw)) + '</text><rect x="' + lw + '" y="' + (y + 4) + '" width="' + w.toFixed(1) + '" height="' + (rh - 10) + '" fill="' + (r.color || "#39ff6a") + '"/>' +
+        '<text x="' + (lw + w + 6).toFixed(1) + '" y="' + (y + 19) + '" class="bv">' + esc(fmt(m, r.v)) + '</text>' +
+        (r.tip ? '<rect x="0" y="' + (y - 1) + '" width="' + W + '" height="' + rh + '" fill="#000" fill-opacity="0" class="hit"' + tp(r.tip, r.why, r.ids) + '></rect>' : "");
     });
     el.innerHTML = g + '</svg>';
   }
@@ -484,12 +500,13 @@
     var vk = Object.keys(visKeys).sort(), x0 = vk.length ? dayNum(vk[0]) : 0, x1 = vk.length ? dayNum(vk[vk.length - 1]) : 0, step = unit === "week" ? 7 : 1;
     var lab = function (x) { var d = new Date(Date.UTC(1970, 0, 1) + (x0 + x * step) * 864e5); return MON3[d.getUTCMonth()] + " " + d.getUTCDate(); };
     lineChart($("cchart"), vis.map(function (x) {
-      return { color: x.s.color, pts: Object.keys(x.b).sort().map(function (k) { var v = mval(x.b[k], m); return { x: (dayNum(k) - x0) / step, y: v === null ? null : v, tip: x.s.name + " \u00b7 " + (unit === "week" ? "wk of " : "") + md(k) + ": " + fmt(m, v) }; }) };
+      return { color: x.s.color, pts: Object.keys(x.b).sort().map(function (k) { var v = mval(x.b[k], m); return { x: (dayNum(k) - x0) / step, y: v === null ? null : v, ids: x.b[k].ids, tip: x.s.name + " \u00b7 " + (unit === "week" ? "week of " : "") + md(k) + "\n" + METRICS[m] + ": " + fmt(m, v) + " \u00b7 " + x.b[k].shifts + " shift" + (x.b[k].shifts === 1 ? "" : "s"),
+        why: METRIC_WHY[m] + " Each dot is one " + (unit === "week" ? "week (Monday to Sunday)" : "day") + " of this series." }; }) };
     }), { min: 0, max: Math.round((x1 - x0) / step), label: lab }, METRICS[m]);
     $("clegend").innerHTML = sets.map(function (x) { return '<span class="' + (x.s.hidden ? "off" : "") + '"><i style="background:' + esc(x.s.color) + '"></i>' + esc(x.s.name) + '</span>'; }).join("");
     $("ctable").innerHTML = sets.map(function (x) {
       var a = agg(x.ps);
-      return '<tr class="' + (x.s.hidden ? "off" : "") + '"><td><i class="sw" style="background:' + esc(x.s.color) + '"></i>' + esc(x.s.name) + '</td><td>' + a.shifts + '</td><td>' + fmt("lbs", a.lbs) + '</td><td>' + fmt("coils", a.coils) + '</td><td>' + fmt("hours", a.hours) + '</td><td>' + fmt("lbhr", a.lbhr) + '</td><td>' + fmt("dt", a.dt / 60) + '</td></tr>';
+      return '<tr class="' + (x.s.hidden ? "off" : "") + '"' + lgs(a.ids) + '><td><i class="sw" style="background:' + esc(x.s.color) + '"></i>' + esc(x.s.name) + '</td><td>' + a.shifts + '</td><td>' + fmt("lbs", a.lbs) + '</td><td>' + fmt("coils", a.coils) + '</td><td>' + fmt("hours", a.hours) + '</td><td>' + fmt("lbhr", a.lbhr) + '</td><td>' + fmt("dt", a.dt / 60) + '</td></tr>';
     }).join("");
     void keys; void rows;
   }
@@ -528,7 +545,7 @@
     $("gunsort").onclick = function () { G.sort = { col: "", dir: -1 }; render(); };
     var R = groupRows(), t = R.total;
     $("gtable").innerHTML = (R.rows.length ? R.rows.map(function (r) {
-      return '<tr><td>' + esc(r.label) + '</td><td>' + r.shifts + '</td><td>' + fmt("lbs", r.lbs) + '</td><td>' + fmt("coils", r.coils) + '</td><td>' + fmt("hours", r.hours) + '</td><td>' + fmt("lbhr", r.lbhr) + '</td><td>' + fmt("dt", r.dt / 60) + '</td><td>' + fmt("short", r.short) + '</td></tr>';
+      return '<tr' + lgs(r.ids) + '><td>' + esc(r.label) + '</td><td>' + r.shifts + '</td><td>' + fmt("lbs", r.lbs) + '</td><td>' + fmt("coils", r.coils) + '</td><td>' + fmt("hours", r.hours) + '</td><td>' + fmt("lbhr", r.lbhr) + '</td><td>' + fmt("dt", r.dt / 60) + '</td><td>' + fmt("short", r.short) + '</td></tr>';
     }).join("") : '<tr><td colspan="8" class="muted">No logs match these filters.</td></tr>') +
       '<tr class="tot"><td>ALL</td><td>' + t.shifts + '</td><td>' + fmt("lbs", t.lbs) + '</td><td>' + fmt("coils", t.coils) + '</td><td>' + fmt("hours", t.hours) + '</td><td>' + fmt("lbhr", t.lbhr) + '</td><td>' + fmt("dt", t.dt / 60) + '</td><td>' + fmt("short", t.short) + '</td></tr>';
     $("gcsv").onclick = function () {
@@ -546,9 +563,9 @@
     if (G.by === "day" || G.by === "week") {
       var rows = R.rows.slice().sort(function (a, b) { return a.key < b.key ? -1 : 1; }); if (!rows.length) return barChart(el, [], m);
       var step = G.by === "week" ? 7 : 1, x0 = dayNum(rows[0].key);
-      lineChart(el, [{ color: "#39ff6a", pts: rows.map(function (r) { return { x: (dayNum(r.key) - x0) / step, y: mval(r, m), tip: r.label + ": " + fmt(m, mval(r, m)) }; }) }],
+      lineChart(el, [{ color: "#39ff6a", pts: rows.map(function (r) { return { x: (dayNum(r.key) - x0) / step, y: mval(r, m), ids: r.ids, tip: r.label + "\n" + METRICS[m] + ": " + fmt(m, mval(r, m)) + " \u00b7 " + r.shifts + " shift" + (r.shifts === 1 ? "" : "s"), why: METRIC_WHY[m] + " Each dot is one " + (G.by === "week" ? "week" : "day") + "." }; }) }],
         { min: 0, max: (dayNum(rows[rows.length - 1].key) - x0) / step, label: function (x) { var d = new Date((x0 + x * step) * 864e5); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate(); } }, METRICS[m]);
-    } else barChart(el, R.rows.map(function (r) { return { label: r.label, v: mval(r, m) }; }), m);
+    } else barChart(el, R.rows.map(function (r) { return { label: r.label, v: mval(r, m), ids: r.ids, tip: BYS[G.by] + ": " + r.label + "\n" + METRICS[m] + ": " + fmt(m, mval(r, m)) + " \u00b7 " + r.shifts + " shift" + (r.shifts === 1 ? "" : "s"), why: METRIC_WHY[m] + (G.by === "reason" ? " A shift with two reasons picked counts under both." : " A shift that ran several " + BYS[G.by].toLowerCase() + "s counts in each, so group shifts can add up to more than the total.") }; }), m);
   }
 
   /* ---- OPERATOR progress ---- */
@@ -588,11 +605,13 @@
     var series = [], xmax = 0;
     list.forEach(function (s) {
       var o = dayNum(sameAxis ? origin : firstDate(s, s.period ? P.from2 : P.from)); s.x0 = o;
-      var pts = s.pts.filter(function (p) { return p.lbhr !== null; }).map(function (p) { var x = dayNum(p.date) - o; xmax = Math.max(xmax, x); return { x: x, y: p.lbhr, tip: p.date + ": " + C.n0(p.lbhr) + " lb/hr", goal: p.goal }; });
+      var pts = s.pts.filter(function (p) { return p.lbhr !== null; }).map(function (p) { var x = dayNum(p.date) - o; xmax = Math.max(xmax, x); return { x: x, y: p.lbhr, ids: [p.log_id], goalId: p.log_id, tip: s.name + " \u00b7 " + p.date + "\n" + C.n0(p.lbhr) + " lb/hr" + (p.goal ? " \u00b7 goal " + C.n0(p.goal) + " (" + Math.round(p.lbhr / p.goal * 100) + "%)" : " \u00b7 no goal rate on this log"),
+        why: "One shift: its total lbs \u00f7 its run hours" + (p.goal ? ", compared with the goal lb/hr written on that log." : "."), goal: p.goal }; });
       s.xy = pts; s.st = progressStats(s.pts, o);
       series.push({ color: s.color, pts: pts });
-      if (s.st.fit && pts.length > 1) { var xa = pts[0].x, xb = pts[pts.length - 1].x; series.push({ color: s.color, dots: false, dash: "7 5", width: 1.6, pts: [{ x: xa, y: s.st.fit.a + s.st.fit.b * xa }, { x: xb, y: s.st.fit.a + s.st.fit.b * xb }] }); }
-      var gp = pts.filter(function (p) { return p.goal; }).map(function (p) { return { x: p.x, y: p.goal }; });
+      if (s.st.fit && pts.length > 1) { var xa = pts[0].x, xb = pts[pts.length - 1].x; var trw = "Trend line: the best straight-line fit through this operator\u2019s shifts. Change = how far the line rose or fell from the first shift to the last, so one great or bad night doesn\u2019t swing it.";
+        series.push({ color: s.color, dots: false, dash: "7 5", width: 1.6, pts: [{ x: xa, y: s.st.fit.a + s.st.fit.b * xa, tip: s.name + " \u00b7 trend\n" + C.n0(s.st.fit.a + s.st.fit.b * xa) + " lb/hr at the start", why: trw }, { x: xb, y: s.st.fit.a + s.st.fit.b * xb, tip: s.name + " \u00b7 trend\n" + C.n0(s.st.fit.a + s.st.fit.b * xb) + " lb/hr at the end", why: trw }] }); }
+      var gp = pts.filter(function (p) { return p.goal; }).map(function (p) { return { x: p.x, y: p.goal, ids: [p.goalId], tip: "Goal lb/hr\n" + C.n0(p.goal) + " lb/hr on this shift", why: "The goal lb/hr written on that shift\u2019s log. A shift at or above this line met its rate." }; });
       if (gp.length && (s === list[0] || P.cmp === "op")) series.push({ color: "#eaffea", dots: false, dash: "2 4", width: 1.4, line: true, pts: gp.length === 1 ? [gp[0], { x: gp[0].x + 0.001, y: gp[0].y }] : gp });
     });
     var lab = sameAxis && origin ? function (x) { var d = new Date((dayNum(origin) + x) * 864e5); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate(); } : function (x) { return "day " + (x + 1); };
@@ -617,7 +636,7 @@
       (rows.length ? rows.join("") : '<tr><td colspan="' + head.length + '" class="muted">' + esc(cells) + '</td></tr>') + '</tbody></table></div>';
   }
   function facCells(label, r, cls) {
-    return '<tr class="' + (cls || "") + (r.thin ? " thinrow" : "") + '"><td>' + label + '</td><td><b>' + pctTxt(r.pct) + '</b></td><td>' + fmt("lbhr", r.lbhr) + '</td><td>' + r.shifts + thinTag(r) +
+    return '<tr class="' + (cls || "") + (r.thin ? " thinrow" : "") + '"' + lgs(r.ids) + '><td>' + label + '</td><td><b>' + pctTxt(r.pct) + '</b></td><td>' + fmt("lbhr", r.lbhr) + '</td><td>' + r.shifts + thinTag(r) +
       '</td><td>' + (r.hr10k === null ? "\u2013" : C.n1(r.hr10k)) + '</td><td>' + fmt("lbs", r.lbs) + '</td><td>' + fmt("coils", r.coils) + '</td><td>' + fmt("hours", r.hours) + '</td></tr>';
   }
   function renderFactors() {
@@ -669,7 +688,9 @@
       var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); C.toast("CSV saved: " + name);
     };
-    rerender = function () { barChart($("fchart"), R.sizes.filter(function (r) { return r.lbhr !== null; }).map(function (r) { return { label: r.label, v: r.lbhr, color: r.thin ? "#7a6a2e" : "#39ff6a" }; }), "lbhr"); };
+    rerender = function () { barChart($("fchart"), R.sizes.filter(function (r) { return r.lbhr !== null; }).map(function (r) { return { label: r.label, v: r.lbhr, color: r.thin ? "#7a6a2e" : "#39ff6a",
+      ids: r.ids, tip: "Finish size " + r.label + " on " + mname + "\n" + C.n0(r.lbhr) + " lb/hr \u00b7 " + pctTxt(r.pct) + " of baseline \u00b7 " + r.shifts + " shift" + (r.shifts === 1 ? "" : "s") + (r.thin ? " (THIN)" : ""),
+      why: "Lbs/hr of just the coil rows that finished at this size. Baseline is " + mname + "\u2019s own " + C.n0(B.lbhr) + " lb/hr over everything in the filters." + (r.hr10k ? " 10,000 lbs at this rate takes about " + C.n1(r.hr10k) + " hr." : "") + (r.thin ? " The gold bar means fewer than " + THIN + " shifts: treat it as a hint, not a number to plan on." : "") }; }), "lbhr"); };
     rerender();
   }
 

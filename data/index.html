@@ -337,12 +337,13 @@ details.rp-cols>summary span{color:var(--fg-dim)}
   <div class="btns"><button id="cno" type="button" class="big">CANCEL</button><button id="cyes" type="button" class="big warn">DELETE</button></div></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="config.js"></script>
-<script src="analyze.js?v=10"></script>
-<script src="granular.js?v=1"></script>
+<script src="hover.js?v=3"></script>
+<script src="analyze.js?v=12"></script>
+<script src="granular.js?v=3"></script>
 <script src="lookup.js?v=6"></script>
 <script src="fields.js?v=4"></script>
-<script src="report.js?v=6"></script>
-<script src="overview.js?v=3"></script>
+<script src="report.js?v=8"></script>
+<script src="overview.js?v=5"></script>
 <script>
 (function () {
   "use strict";
@@ -351,7 +352,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
   var PAGE = 100;
   var VKEY = "logdbView", view = (function () { try { return sessionStorage.getItem(VKEY) || (/[#&]cmp=/.test(location.hash) ? "analyze" : "home"); } catch (e) { return "home"; } })();
   if (/[#&]cmp=/.test(location.hash)) view = "analyze";
-  var F = { from: "", to: "", operator: "", draw: "" }, NR = false, logs = [], summary = null, operators = [], hasMore = false, current = null;
+  var F = { from: "", to: "", operator: "", draw: "" }, NR = false, logs = [], summary = null, operators = [], hasMore = false, current = null, rawCount = 0, sumExact = null, sumGone = [];
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function code() { try { return sessionStorage.getItem(SKEY) || ""; } catch (e) { return ""; } }
@@ -377,15 +378,21 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     return hasGoal(L) ? '<span class="badge inc">NOT FINISHED</span>' : '<span class="badge inc">NO GOAL SET</span>';
   }
 
+  /* REMOVED POINTS: a /analyze answer never contains a shift the supervisor removed from the view (hover.js, Excl). The raw answers are
+     kept for a moment so removing points one after another redraws at once without asking the database again. Read only, nothing is written. */
+  var RAW = {}, rawMode = false;
+  function viewOf(path, j) { return /^\/analyze/.test(path) && window.Excl ? window.Excl.filter(j) : j; }
   function api(path, opts) {
     opts = opts || {};
+    if (rawMode && !opts.method && !opts.raw && RAW[path]) return Promise.resolve(viewOf(path, RAW[path]));
     var h = { "X-Admin-Code": code() };
     return fetch(API + path, { method: opts.method || "GET", headers: h, cache: "no-store", credentials: "omit" }).then(function (r) {
       if (r.status === 401) { setCode(""); renderLock("Wrong passcode."); throw new Error("401"); }
       if (opts.raw && r.ok) return r;
       return r.json().catch(function () { return { ok: false, error: "Server said " + r.status }; }).then(function (j) {
         if (!r.ok || !j.ok) throw new Error(j.error || ("Server said " + r.status));
-        return j;
+        if (!opts.method && /^\/(analyze|logs)/.test(path)) RAW[path] = j;
+        return viewOf(path, j);
       });
     });
   }
@@ -420,7 +427,17 @@ details.rp-cols>summary span{color:var(--fg-dim)}
   Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) {
     b.onclick = function () { if (view === b.dataset.v) return; view = b.dataset.v; closeDetail(); start(); };
   });
+  /* a point was removed or restored: redraw the page we are on from the answers we already have */
+  var rawT = 0;
+  if (window.Excl) Excl.onChange(function () {
+    var y = window.pageYOffset || 0; rawMode = true; clearTimeout(rawT); rawT = setTimeout(function () { rawMode = false; }, 6000);
+    sumExact = null; coilQs = null; if (window.Analyze) window.Analyze.reset();
+    if (!$("app") || $("tabs").hidden) return;
+    start();
+    [60, 250, 600].forEach(function (t) { setTimeout(function () { window.scrollTo(0, y); }, t); });
+  });
   function renderLock(err) {
+    RAW = {};
     $("lockbtn").hidden = true; $("tabs").hidden = true; if (window.Analyze) window.Analyze.reset();
     $("app").innerHTML = '<div class="lock"><form id="lockform" class="panel" autocomplete="off">' +
       '<div class="field"><label class="lbl" for="pass">Passcode</label><input class="in" id="pass" type="password" placeholder="passcode" autocomplete="current-password" required></div>' +
@@ -439,8 +456,14 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     if (!append) coilQs = null;
     if (!API || /REPLACE-ME/.test(API)) { $("app").innerHTML = '<div class="msg bad">The database address is not set yet (data/config.js).</div>'; return; }
     if (!append) $("app").innerHTML = '<p class="muted" style="margin-top:24px">Loading\u2026</p>';
-    api("/logs" + qs({ limit: PAGE, offset: append ? logs.length : 0 })).then(function (j) {
-      logs = append ? logs.concat(j.logs) : j.logs; summary = j.summary; operators = j.operators || []; hasMore = j.logs.length === PAGE;
+    api("/logs" + qs({ limit: PAGE, offset: append ? rawCount : 0 })).then(function (j) {
+      /* shifts the supervisor removed from the view are left out of the list and the totals (hover.js) */
+      var gone = window.Excl ? j.logs.filter(function (l) { return Excl.has(l.id); }) : [];
+      if (!append) { rawCount = 0; sumGone = []; sumExact = null; }
+      rawCount += j.logs.length; sumGone = sumGone.concat(gone);
+      var keep = gone.length ? j.logs.filter(function (l) { return !Excl.has(l.id); }) : j.logs;
+      if (window.Excl) j.logs.forEach(function (l) { Excl.filter({ logs: [l] }); });
+      logs = append ? logs.concat(keep) : keep; summary = j.summary; operators = j.operators || []; hasMore = j.logs.length === PAGE;
       renderList();
       if (SQ.q) runSearch(SQ.q, SQ.f);
     }).catch(function (e) {
@@ -459,15 +482,32 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     return p.length ? p.join(" \u00b7 ") : "all logs";
   }
   function unratedNote(n) {
-    if (logs.length !== summary.count) return n + " not rated (no goal set, or sent before the shift was done)";
+    if (logs.length !== shownSummary().count) return n + " not rated (no goal set, or sent before the shift was done)";
     var none = logs.filter(function (l) { return l.goal_met !== 1 && l.goal_met !== 0 && !hasGoal(l); }).length, open = n - none, p = [];
     if (open > 0) p.push(open + " not finished (sent before the shift was done)");
     if (none > 0) p.push(none + " with no goal set");
     return p.join(" \u00b7 ");
   }
+  /* the numbers above the list without the removed shifts: exact once the full answer has arrived (sumExact), in the meantime the shifts seen so far are taken off */
+  function sumFrom(list) {
+    var s = { count: list.length, total_lbs: 0, net_hours: 0, goal_lbs: 0, met: 0, not_met: 0, downtime_minutes: 0 }, rl = 0, rh = 0;
+    list.forEach(function (l) {
+      s.total_lbs += +l.total_lbs || 0; s.net_hours += +l.net_hours || 0; s.goal_lbs += +l.goal_lbs || 0; s.downtime_minutes += +l.downtime_minutes || 0;
+      if (l.goal_met === 1) s.met++; else if (l.goal_met === 0) s.not_met++;
+      if (l.total_lbs != null && +l.net_hours > 0) { rl += +l.total_lbs; rh += +l.net_hours; }
+    });
+    s.avg_lbhr = rh > 0 ? Math.round(rl * 10 / rh) / 10 : null; return s;
+  }
+  function shownSummary() {
+    if (!window.Excl || !Excl.count()) return summary || {};
+    if (sumExact) return sumExact;
+    var s = Object.assign({}, summary || {}), g = sumFrom(sumGone);
+    ["count", "total_lbs", "net_hours", "goal_lbs", "met", "not_met", "downtime_minutes"].forEach(function (k) { s[k] = Math.max((s[k] || 0) - g[k], 0); });
+    return s;
+  }
   function renderList() {
     $("lockbtn").hidden = false; setTabs();
-    var s = summary || {}, rated = (s.met || 0) + (s.not_met || 0), pct = rated ? Math.round(s.met * 100 / rated) : 0;
+    var s = shownSummary(), rated = (s.met || 0) + (s.not_met || 0), pct = rated ? Math.round(s.met * 100 / rated) : 0;
     var opOpts = '<option value="">Everyone</option>' + operators.map(function (o) { return '<option' + (o.toLowerCase() === F.operator.toLowerCase() ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("");
     var h = searchBox();
     h += '<details class="filters panel"' + (renderList.open ? " open" : "") + ' id="fbox"><summary>FILTERS <span>' + esc(filterNote()) + '</span></summary><div style="margin-top:10px">' +
@@ -485,7 +525,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
       '<div class="stat"><i>Coils</i><b id="stcoils">' + (coilDone === qs() && coilTotal() !== null ? fcoil(coilTotal()) : "\u2026") + '</b><small>coils drawn</small></div>' +
       '<div class="stat"><i>Avg lb/hr</i><b>' + n0(s.avg_lbhr) + '</b><small>all lbs \u00f7 all hrs</small></div>' +
       '<div class="stat wide1"><i>Downtime</i><b>' + n1((s.downtime_minutes || 0) / 60) + ' hr</b><small>' + n0(s.downtime_minutes) + ' min</small></div>' +
-      '<div class="stat wide"><i>Goal met</i><b>' + (rated ? s.met + " of " + rated + " (" + pct + "%)" : "\u2013") + '</b><div class="meter"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="stat wide"><i>Goal met</i><b>' + (rated ? s.met + " of " + rated + " (" + pct + "%)" : "\u2013") + '</b><div class="meter"' + (rated ? ' data-tip="' + esc("Goal met\n" + s.met + " of " + rated + " rated shifts (" + pct + "%)") + '" data-why="' + esc("The bar is the share of rated shifts that made their goal. A shift is rated once it is finished and has a goal; shifts sent mid-shift or with no goal are left out.") + '"' : "") + '><span style="width:' + pct + '%"></span></div>' +
       (s.count > rated ? '<small>' + unratedNote(s.count - rated) + '</small>' : "") + '</div></div>';
     h += '<div class="toolbar"><button type="button" id="csv">EXPORT CSV</button><button type="button" id="refresh" class="ghost">REFRESH</button></div>';
     if (!logs.length) h += '<div class="msg">No logs match. Try ALL in the filters.</div>';
@@ -494,7 +534,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     else if (NR) h += '<div class="snote">' + shown.length + ' below-goal shift' + (shown.length === 1 ? "" : "s") + ' with no day notes and no downtime.</div>';
     h += '<div class="loglist">';
     shown.forEach(function (i) { var l = logs[i];
-      h += '<button type="button" class="logcard" data-i="' + i + '"><div class="lc1"><b>' + esc(l.operator) + '</b><span>' + esc(day(l.shift_date)) + (l.shift_label ? " \u00b7 " + esc(l.shift_label) : "") + '</span></div>' +
+      h += '<button type="button" class="logcard" data-i="' + i + '" data-logs="' + esc(l.id) + '"><div class="lc1"><b>' + esc(l.operator) + '</b><span>' + esc(day(l.shift_date)) + (l.shift_label ? " \u00b7 " + esc(l.shift_label) : "") + '</span></div>' +
         '<div class="lc2">' + badge(l.goal_met, l) + draws(l.draws).map(function (d) { return '<span class="tag">D' + esc(d) + '</span>'; }).join("") + (l.day_notes ? '<span class="tag">NOTES</span>' : "") + (noReason(l) ? '<span class="badge nr">NO REASON</span>' : "") + '</div>' +
         (l.goal_met === 0 && reasonOf(l) ? '<div class="why">' + esc(reasonOf(l)) + '</div>' : "") +
         (SQ.hits && SQ.hits[l.id] ? '<div class="hit"><i>' + esc(SQ.hits[l.id].label) + '</i>' + markUp(SQ.hits[l.id].text, SQ.terms) + '</div>' : "") +
@@ -653,6 +693,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     Array.prototype.forEach.call(document.querySelectorAll(".lc-coils"), function (b) { var n = coilCount[b.getAttribute("data-id")]; b.textContent = n ? fcoil(n) : "0"; });
     var st = document.getElementById("stcoils"); if (st) { var t = coilTotal(); st.textContent = t !== null ? fcoil(t) : "0"; }
   }
+  function hasMore0(j) { return !Array.isArray(j.logs); }
   function loadCoilCounts() {
     var key = qs();
     if (coilQs === key) { paintCoilCounts(); return; }
@@ -662,6 +703,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
       var c = {}; (j.logs || []).forEach(function (l) { c[l.id] = 0; });
       (j.coils || []).forEach(function (x) { c[x.log_id] = (c[x.log_id] || 0) + coilsOf(x); });
       coilCount = c; coilDone = key; paintCoilCounts();
+      if (window.Excl && Excl.count() && !sumExact && !hasMore0(j)) { sumExact = sumFrom(j.logs || []); if (view === "logs") renderList(); }
     }).catch(function () { coilQs = null; Array.prototype.forEach.call(document.querySelectorAll(".lc-coils, #stcoils"), function (b) { if (b.textContent === "\u2026") b.textContent = "?"; }); });
   }
 
