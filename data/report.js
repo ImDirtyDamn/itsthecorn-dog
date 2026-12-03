@@ -33,7 +33,9 @@
     { id: "shift", pg: "appendix", title: "Output by shift", charts: ["table", "bar", "pie"], tbl: 0 },
     { id: "dow", pg: "appendix", title: "Output by day of week", charts: ["table", "bar", "line"], tbl: 0 },
     { id: "coils", pg: "appendix", title: "Coils and splits", charts: ["table", "pie"] },
-    { id: "size", pg: "appendix", title: "Output by size and grade", charts: ["table", "bar"], tbl: 0 }
+    { id: "size", pg: "appendix", title: "Output by size and grade", charts: ["table", "bar"], tbl: 0 },
+    { id: "pack", pg: "appendix", on: 1, title: "Output by packaging", charts: ["table", "bar"], tbl: 0 },
+    { id: "cust", pg: "appendix", on: 1, title: "Output by customer code", charts: ["table", "bar"], tbl: 0 }
   ];
 
   var PAGES = [["summary", "First pages: totals, Draws, operators, uptime vs downtime"], ["appendix", "Then the rest"]];
@@ -163,7 +165,7 @@
   function addTo(map, k, v) { map[k] = (map[k] || 0) + v; }
   function listOf(map, sortBy) { return Object.keys(map).map(function (k) { return { label: k, v: map[k] }; }).filter(function (x) { return x.v > 0; }).sort(sortBy || function (a, b) { return b.v - a.v || (a.label < b.label ? -1 : 1); }); }
   function shopOf(logs, coils) {
-    var S = { shifts: logs.length, goalShifts: 0, rated: 0, met: 0, under: 0, unfinished: 0, noreason: 0, lbs: 0, hrs: 0, rlbs: 0, goal: 0, hlbs: 0, downMin: 0, coils: 0, coilLbs: 0, half: 0, third: 0, rows: 0 };
+    var S = { shifts: logs.length, goalShifts: 0, rated: 0, met: 0, under: 0, unfinished: 0, noreason: 0, lbs: 0, hrs: 0, rlbs: 0, goal: 0, hlbs: 0, downMin: 0, coils: 0, coilLbs: 0, half: 0, third: 0, halfC: 0, thirdC: 0, rows: 0 };
     logs.forEach(function (l) {
       var lbs = num(l.total_lbs), h = num(l.net_hours), g = num(l.goal_lbs);
       S.lbs += lbs; S.downMin += num(l.downtime_minutes);
@@ -174,12 +176,13 @@
     });
     (coils || []).forEach(function (c) {
       var sp = isSplit(c); S.rows++;
-      if (sp === "half") S.half++; else if (sp === "third") S.third++;
-      S.coils += coilsOf(c); S.coilLbs += num(c.weight);
+      var cc = coilsOf(c);
+      if (sp === "half") { S.half++; S.halfC += cc; } else if (sp === "third") { S.third++; S.thirdC += cc; }   // half/third = pieces logged; halfC/thirdC = the coils they add up to
+      S.coils += cc; S.coilLbs += num(c.weight);
     });
     S.lbhr = div(S.hlbs, S.hrs); S.pct = S.goal > 0 ? S.rlbs / S.goal * 100 : null; S.underPct = S.rated ? S.under / S.rated * 100 : null;
     S.util = S.hrs + S.downMin / 60 > 0 ? S.hrs / (S.hrs + S.downMin / 60) * 100 : null; S.avgCoil = div(S.coilLbs, S.coils);
-    S.splitPct = S.rows ? (S.half + S.third) / S.rows * 100 : null;
+    S.splitPct = S.coils > 0 ? (S.halfC + S.thirdC) / S.coils * 100 : null;
     S.nogoal = S.shifts - S.goalShifts; S.perShift = div(S.lbs, S.shifts);
     return S;
   }
@@ -268,6 +271,11 @@
         M.underList.push({ id: l.id, date: l.shift_date, operator: op, shift: l.shift_label || "", draws: String(l.draws || "").split(",").filter(Boolean).map(function (d) { return "Draw " + d; }).join(", "), lbs: lbs, goal: g, pct: pct, why: why, notes: notes, none: noReason(l) });
       }
     });
+    var packs = {}, custs = {};
+    (A.coils || []).forEach(function (c) {
+      var pl = c.packaging === "Other" && c.packaging_other ? "Other: " + c.packaging_other : c.packaging || "Not written", cl = c.customer_code ? String(c.customer_code).toUpperCase() : "Not written";
+      [[packs, pl], [custs, cl]].forEach(function (g) { var x = g[0][g[1]] || (g[0][g[1]] = { label: g[1], lbs: 0, coils: 0, ids: {} }); x.ids[c.log_id] = 1; x.lbs += num(c.weight); x.coils += coilsOf(c); });
+    });
     (A.coils || []).forEach(function (c) {
       var k = (c.finish ? String(c.finish) : "?") + "|" + (c.grade ? String(c.grade).toUpperCase() : "");
       var x = sizes[k] || (sizes[k] = { finish: c.finish || "-", grade: c.grade ? String(c.grade).toUpperCase() : "-", lbs: 0, coils: 0, ids: {} });
@@ -302,6 +310,14 @@
     sz.forEach(function (x) { x.share = szt > 0 ? x.lbs / szt * 100 : 0; });
     if (sz.length > 15) { var rest = sz.slice(14); sz = sz.slice(0, 14); sz.push({ finish: "All others (" + rest.length + ")", grade: "", lbs: rest.reduce(function (a, x) { return a + x.lbs; }, 0), coils: rest.reduce(function (a, x) { return a + x.coils; }, 0), share: rest.reduce(function (a, x) { return a + x.share; }, 0), ids: rest.reduce(function (a, x) { return Object.assign(a, x.ids); }, {}) }); }
     M.sizes = sz;
+    var PO = ["Furnace work", "Full coil, 4 steel bands", "Full coil, nylon", "Full coil, off carrier", "1/2 cut, nylon", "1/2 cut, 4 steel bands", "Cut in thirds, 4 steel bands", "No banding", "Mac Fogg", "Mac Fogg + a belly", "Other"];
+    var grp = function (g, ord) {
+      var list = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return (a.label === "Not written") - (b.label === "Not written") || (ord ? (ord(a.label) - ord(b.label)) : 0) || b.lbs - a.lbs || (a.label < b.label ? -1 : 1); });
+      var t = list.reduce(function (a, x) { return a + x.lbs; }, 0); list.forEach(function (x) { x.share = t > 0 ? x.lbs / t * 100 : 0; });
+      return list.length === 1 && list[0].label === "Not written" ? [] : list;
+    };
+    M.packs = grp(packs, function (l) { var i = PO.indexOf(l); return i < 0 ? 50 : i; });
+    M.custs = grp(custs);
     var tips = o.tips ? o.tips.filter(function (t) { return t.date >= o.from && t.date <= o.to; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }) : null;
     M.notes = { dayNotes: dayNotes, underLines: underLines, coilNotes: coilNotes, checked: checked, total: logs.length, tips: tips, capped: !!(o.tips && o.tips.capped) };
     // flags
@@ -350,7 +366,7 @@
     tiles.under = { label: "Under goal", value: f0(S.under), sub: "of " + S.rated + " rated shifts", good: null };
     tiles.noreason = { label: "Under goal, no reason", value: f0(S.noreason), sub: S.noreason ? "see flags" : "every miss explained", good: S.noreason ? false : null };
     tiles.avgcoil = { label: "Avg coil weight", value: f0(S.avgCoil) + " lb", sub: "coil-row lbs / coils drawn", good: null };
-    tiles.split = { label: "Coils split", value: f0(S.half + S.third), sub: S.half + (S.half === 1 ? " half, " : " halves, ") + S.third + (S.third === 1 ? " third" : " thirds"), good: null };
+    tiles.split = { label: "Coils split", value: fc(S.halfC + S.thirdC), sub: S.half + (S.half === 1 ? " half, " : " halves, ") + S.third + (S.third === 1 ? " third" : " thirds"), good: null };
     tiles.goal = { label: "Goal", value: f0(S.goal) + " lb", sub: "for the " + S.goalShifts + " rated shift" + (S.goalShifts === 1 ? "" : "s"), good: null };
     tiles.util = { label: "Running vs down", value: fp(S.util), sub: "running share of run + down", good: null };
     // the comparison line
@@ -381,8 +397,8 @@
   function f0(v) { return v === null || v === undefined || !isFinite(v) ? "-" : Math.round(v).toLocaleString("en-US"); }
   function f1(v) { return v === null || v === undefined || !isFinite(v) ? "-" : (Math.round(v * 10) / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
   function fp(v) { return v === null || v === undefined || !isFinite(v) ? "-" : f1(v) + "%"; }
-  /* coil counts: whole numbers, or one decimal when halves or thirds leave a part */
-  function fc(v) { return v === null || v === undefined || !isFinite(v) ? "-" : Math.abs(v - Math.round(v)) < 0.05 ? f0(v) : f1(v); }
+  /* coil counts: whole numbers; a half shows as .5, a third as .33 or .67 */
+  function fc(v) { return v === null || v === undefined || !isFinite(v) ? "-" : Math.abs(v - Math.round(v)) < 0.05 ? f0(v) : Math.abs(v - Math.round(v * 10) / 10) > 0.02 ? (Math.round(v * 100) / 100).toFixed(2) : f1(v); }   // halves 2.5, thirds 2.33
   function fh(min) { return f1(min / 60); }
   function niceMax(v) { if (!(v > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p, st = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10]; for (var i = 0; i < st.length; i++) if (n <= st[i] + 1e-9) return st[i] * p; return 10 * p; }
   function axisLbl(v) { return v >= 10000 ? f0(v / 1000) + "k" : v >= 1000 ? (Math.round(v / 100) / 10) + "k" : f0(v); }
@@ -702,14 +718,24 @@
           M.underList.map(function (u) { return [dmid(u.date).replace(/^(\w+) /, "$1\n"), u.operator, u.shift || "-", u.draws || "-", u.pct !== null ? Math.round(u.pct) + "%" : "no goal", u.why, u.notes.slice(0, 600) || "-"]; }), { fs: 8.2, flag: function (r, c) { return c === 5 && M.underList[r].none; } });
       },
       coils: function (sec) {
-        var full = S.rows - S.half - S.third;
-        if (sec.chart === "pie") pie([{ label: "Whole coils", v: full, txt: f0(full) + " coils", c: PAL[0] }, { label: "Cut in half", v: S.half, txt: f0(S.half) + " coils", c: PAL[1] }, { label: "Cut in thirds", v: S.third, txt: f0(S.third) + " coils", c: PAL[2] }]);
-        table([{ h: "Coils" }, { h: "Value", r: 1 }], [["Coils drawn (a half counts as 1/2)", fc(S.coils)], ["Average coil weight", f0(S.avgCoil) + " lb"], ["Coils cut in half", f0(S.half)], ["Coils cut in thirds", f0(S.third)], ["Share of coils that were cut", fp(S.splitPct)], ["Average coils per shift", f1(S.shifts ? S.coils / S.shifts : null)]]);
+        var full = Math.max(0, S.coils - S.halfC - S.thirdC);
+        if (sec.chart === "pie") pie([{ label: "Whole coils", v: full, txt: fc(full) + " coils", c: PAL[0] }, { label: "Cut in half", v: S.halfC, txt: fc(S.halfC) + " coils", c: PAL[1] }, { label: "Cut in thirds", v: S.thirdC, txt: fc(S.thirdC) + " coils", c: PAL[2] }]);
+        table([{ h: "Coils" }, { h: "Value", r: 1 }], [["Coils drawn (a half counts as 1/2, a third as 1/3)", fc(S.coils)], ["Average coil weight", f0(S.avgCoil) + " lb"], ["Coils cut in half", fc(S.halfC)], ["Coils cut in thirds", fc(S.thirdC)], ["Share of coils that were cut", fp(S.splitPct)], ["Average coils per shift", f1(S.shifts ? S.coils / S.shifts : null)]]);
       },
       size: function (sec) {
         if (!M.sizes.length) return empty();
         if (sec.chart === "bar") hbar(M.sizes.map(function (x) { return { label: x.finish + (x.grade ? "  " + x.grade : ""), v: x.lbs, txt: f0(x.lbs) + " lb \u00b7 " + fc(x.coils) + " coils  " + Math.round(x.share) + "%", c: PAL[0] }; }), { lw: 130, vw: 190 });
         if (sec.chart === "table" || sec.tbl) table([{ h: "Finish size" }, { h: "Grade" }, { h: "Coils", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Share", r: 1 }], M.sizes.map(function (x) { return [x.finish, x.grade, fc(x.coils), f0(x.lbs), fp(x.share)]; }));
+      },
+      pack: function (sec) {
+        if (!M.packs.length) return empty("No packaging was picked on any coil in this range.");
+        if (sec.chart === "bar") hbar(M.packs.map(function (x) { return { label: x.label, v: x.lbs, txt: f0(x.lbs) + " lb \u00b7 " + fc(x.coils) + " coils  " + Math.round(x.share) + "%", c: PAL[0] }; }), { lw: 150, vw: 170 });
+        if (sec.chart === "table" || sec.tbl) table([{ h: "Packaging" }, { h: "Coils", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Share", r: 1 }], M.packs.map(function (x) { return [x.label, fc(x.coils), f0(x.lbs), fp(x.share)]; }));
+      },
+      cust: function (sec) {
+        if (!M.custs.length) return empty("No customer code was typed on any coil in this range.");
+        if (sec.chart === "bar") hbar(M.custs.map(function (x) { return { label: x.label, v: x.lbs, txt: f0(x.lbs) + " lb \u00b7 " + fc(x.coils) + " coils  " + Math.round(x.share) + "%", c: PAL[0] }; }), { lw: 90, vw: 190 });
+        if (sec.chart === "table" || sec.tbl) table([{ h: "Customer code" }, { h: "Coils", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Share", r: 1 }], M.custs.map(function (x) { return [x.label, fc(x.coils), f0(x.lbs), fp(x.share)]; }));
       },
       notes: function () {
         var N = M.notes;
@@ -743,7 +769,7 @@
     /* keep a section's heading on the same page as its first chart or table */
     function est(sec) {
       var c = sec.chart, n = { machine: M.machines.length, share: M.machines.length, machops: M.machines.length, operator: M.ops.length, shift: M.shifts.length, dow: M.dow.length,
-        downreason: M.downReasons.length, downop: M.downOps.length, downmach: M.downMach.length, util: M.machines.length + 1, under: M.underReasons.length, size: M.sizes.length, compare: 10 }[sec.id] || 1;
+        downreason: M.downReasons.length, downop: M.downOps.length, downmach: M.downMach.length, util: M.machines.length + 1, under: M.underReasons.length, size: M.sizes.length, pack: M.packs.length, cust: M.custs.length, compare: 10 }[sec.id] || 1;
       if (sec.id === "kpi") return 80; if (sec.id === "flags") return 30; if (sec.id === "updown") return 110;
       var extra = sec.id === "under" || sec.id === "compare" ? 16 : 0;
       if (c === "line" || (c === "bar" && (sec.id === "daily" || sec.id === "dow"))) return 180;

@@ -29,7 +29,10 @@
     { k: "draw", l: "Draw", t: "cat", lv: "c" },
     { k: "draws", l: "Draws", t: "multi", lv: "s" },
     { k: "card", l: "Card #", t: "num", lv: "c", f: "int" },
-    { k: "part", l: "Part #", t: "cat", lv: "c" },
+    { k: "pack", l: "Packaging", t: "cat", lv: "c" },
+    { k: "packs", l: "Packaging", t: "multi", lv: "s" },
+    { k: "cust", l: "Customer code", t: "cat", lv: "c" },
+    { k: "custs", l: "Customer codes", t: "multi", lv: "s" },
     { k: "grade", l: "Grade", t: "cat", lv: "c" },
     { k: "grades", l: "Grades", t: "multi", lv: "s" },
     { k: "start", l: "Start size", t: "num", lv: "c", f: "size" },
@@ -78,16 +81,17 @@
         rated: l.goal_met === 0 || l.goal_met === 1, why: E.reasonKeys(l) };
       var wsum = cs.reduce(function (a, c) { return a + Math.max(n(c.weight) || 0, 0); }, 0);
       if (total === null && wsum > 0) total = wsum;
-      var sh = Object.assign({}, base, { draws: draws.map(function (d) { return "Draw " + d; }), grades: [], finishes: [], conds: [], coils: 0, lbs: total, hrs: hours,
+      var sh = Object.assign({}, base, { draws: draws.map(function (d) { return "Draw " + d; }), grades: [], finishes: [], packs: [], custs: [], conds: [], coils: 0, lbs: total, hrs: hours,
         goalLbs: goalL > 0 ? goalL : null, dt: dtm / 60, brk: n(l.break_minutes), wsum: wsum });
       var list = cs.length ? cs : [null];
       list.forEach(function (c) {
         var w = c ? Math.max(n(c.weight) || 0, 0) : 0, share = wsum > 0 ? w / wsum : 1 / list.length;
         var g = c ? gN(c.grade) : "";
+        var pk = c ? E.packLabel(c) : "", cu = c ? E.custLabel(c) : "";
         var fin = c ? (n(c.finish_in) !== null ? n(c.finish_in) : E.sizeNum(c.finish)) : null, st = c ? (n(c.start_in) !== null ? n(c.start_in) : E.sizeNum(c.start_size)) : null;
         var ok = fin !== null && st !== null && st > 0 && fin <= st;
         var tags = c ? E.tagList(c.tags) : [], dr = c && c.draw !== null && c.draw !== undefined && c.draw !== "" ? "Draw " + c.draw : draws.length === 1 ? "Draw " + draws[0] : null;
-        var r = Object.assign({}, base, { draw: dr, card: c ? n(String(c.work_order || "").replace(/\D/g, "") || null) : null, part: c && String(c.part || "").trim() ? String(c.part).trim().replace(/\s+/g, " ") : null,
+        var r = Object.assign({}, base, { draw: dr, card: c ? n(String(c.work_order || "").replace(/\D/g, "") || null) : null, pack: pk || null, cust: cu || null,
           grade: g || null, start: st, finish: fin,
           shape: c && c.shape ? String(c.shape) : null, draftA: ok ? (n(c.reduction) !== null ? n(c.reduction) : (1 - (fin * fin) / (st * st)) * 100) : null,
           draftD: ok ? (1 - fin / st) * 100 : null, conds: tags, coils: c ? coilsOf(c) : 0, weight: c ? n(c.weight) : null,
@@ -95,6 +99,8 @@
         out.c.push(r);
         sh.coils += r.coils;
         if (r.grade && sh.grades.indexOf(r.grade) < 0) sh.grades.push(r.grade);
+        if (pk && sh.packs.indexOf(pk) < 0) sh.packs.push(pk);
+        if (cu && sh.custs.indexOf(cu) < 0) sh.custs.push(cu);
         if (fin !== null && sh.finishes.indexOf(sizeTxt(fin) + '"') < 0) sh.finishes.push(sizeTxt(fin) + '"');
         tags.forEach(function (t) { if (sh.conds.indexOf(t) < 0) sh.conds.push(t); });
       });
@@ -168,6 +174,7 @@
   }
   function cmpKey(f, a, b) {
     var ua = a === UNK || a === NONE, ub = b === UNK || b === NONE; if (ua || ub) return ua - ub;
+    if (f.k === "pack" || f.k === "packs") { var ra = E.PACKS.indexOf(a), rb = E.PACKS.indexOf(b); ra = ra < 0 ? 99 : ra; rb = rb < 0 ? 99 : rb; if (ra !== rb) return ra - rb; }   // the setup's order, "Other: ..." last
     if (f.t === "num") return +a - +b; if (f.order) return f.order.indexOf(a) - f.order.indexOf(b);
     return a < b ? -1 : a > b ? 1 : 0;
   }

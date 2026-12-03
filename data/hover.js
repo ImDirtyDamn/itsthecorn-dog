@@ -65,7 +65,7 @@
   add("downtime|down hr|down hrs|downtime hr|total downtime (hrs)|down hours", "Downtime",
     "Hours of downtime logged, all reasons added up. Under the number, \u201crunning\u201d is run hours \u00f7 (run hours + down hours).");
   add("coils drawn|coils|coils drawn (a half counts as 1/2)", "Coils",
-    "Coils drawn. A coil cut in half counts as 1/2 and one cut in thirds as 1/3.");
+    "Coils drawn. A coil cut in half counts as 1/2 and one cut in thirds as 1/3, so three thirds show as 1 coil and a part shows as 2.5 or 2.33.");
   add("shifts|shifts logged", "Shifts",
     "Number of shift logs counted. If a shift was sent twice (tracker and scanned sheet) both copies count until one is deleted in LOGS; HOME flags those as possible duplicates.");
   add("hours|run hr|run hrs|run hours", "Run hours", RUNHRS + " On a coil row the hours are the shift\u2019s, split across its rows by coil weight.");
@@ -92,7 +92,8 @@
   add("hr / 10k lbs", "Hours per 10,000 lbs", "How long 10,000 lbs takes at that row\u2019s lbs/hr, for scheduling.");
   add("series", "Series", "One filter set on the chart. It only counts the coil rows that match its filters.");
   add("date", "Date", "The shift date written on the log.");
-  add("part #", "Part #", "The part number written on the coil row.");
+  add("packaging|packaging, other", "Packaging", "How the coil was packaged, as picked on the operator\u2019s job setup: furnace work, full coil or 1/2 cut with nylon or 4 steel bands, cut in thirds, no banding, Mac Fogg (with or without a belly) or Other. For Other, the words the operator typed are shown after it. Rows sent before this was asked show as not written.");
+  add("customer code|customer codes", "Customer code", "The customer code typed on the operator\u2019s job setup, usually two letters, shown in capitals. Rows sent before this was asked show as not written.");
   add("grade|grades", "Grade", "The steel grade written on the coil row.");
   add("start size", "Start size", "The size of the wire going into the draw, in inches.");
   add("finish size|finish sizes|finish", "Finish size", "The size the coil was drawn down to, in inches.");
@@ -137,7 +138,8 @@
     "totals per series": "One line per chart series: its shifts, lbs, coils, hours, lbs/hr and downtime hours over all the dates.",
     "by finish size": "Lbs/hr of just the coil rows that finished at each size, as a percent of the machine\u2019s baseline.",
     "by run condition": "Lbs/hr of coil rows with and without each tagged run condition, against the machine\u2019s baseline.",
-    "by part #": "Lbs/hr of the coil rows for each part number, against the machine\u2019s baseline.",
+    "by packaging": "Lbs/hr of the coil rows for each packaging choice, against the machine\u2019s baseline.",
+    "by customer code": "Lbs/hr of the coil rows for each customer code, against the machine\u2019s baseline.",
     "what stands out": "Sentences built from the factor numbers below (no AI): which conditions and sizes run noticeably above or below baseline.",
     "machines": "The Draw(s) the shift ran on, with run hours and goal rate for each.",
     "coils": "Each coil row on the log: grade, sizes, weight and notes.",
@@ -162,9 +164,9 @@
     "last week": "Last Monday through Sunday, compared with the 7 days before it.",
     "7 days": "The last 7 days, today included, compared with the 7 days before.",
     "compare": "Chart any number of filter sets over time, side by side.",
-    "group by": "Total by day, week, operator, Draw, grade, size, part, condition, shift or under-goal reason.",
+    "group by": "Total by day, week, operator, Draw, grade, size, packaging, customer code, condition, shift or under-goal reason.",
     "operator": "One operator\u2019s lbs/hr shift by shift, with a trend line and the goal.",
-    "factors": "What finish size, run conditions and part number do to a machine\u2019s lbs/hr.",
+    "factors": "What finish size, run conditions, packaging and customer code do to a machine\u2019s lbs/hr.",
     "standard views": "The ready-made Compare, Group by, Operator and Factors views.",
     "granular analysis": "Build your own tables like filters in Excel: pick rows, columns, filters, grouping and a chart.",
     "volume (lbs)": "Chart pounds produced.", "total lbs": "Chart pounds produced.", "coils": "Chart coils drawn.", "hours": "Chart run hours.",
@@ -193,7 +195,9 @@
     "output by shift": "Output for each shift (first, second, third).",
     "output by day of week": "Output for Monday through Sunday, added up across the dates.",
     "coils and splits": "Coils drawn, average coil weight and how many coils were cut in half or thirds.",
-    "output by size and grade": "Pounds and coils for each finish size and grade, with each one\u2019s share of the total."
+    "output by size and grade": "Pounds and coils for each finish size and grade, with each one\u2019s share of the total.",
+    "output by packaging": "Pounds and coils for each packaging choice picked on the job setup, with each one\u2019s share of the total. Coils logged before packaging was asked show as not written.",
+    "output by customer code": "Pounds and coils for each customer code typed on the job setup, with each one\u2019s share of the total. Coils logged before it was asked show as not written."
   };
   var COLS = {
     "tiles": "Pick which summary tiles print on page 1.", "columns": "Pick which columns print in this table.",

@@ -24,7 +24,7 @@
       "createdAt": "2026-10-21T10:00:00.000Z",
       "updatedAt": "2026-10-21T10:05:00.000Z",
       "dayNotes": "",                     // "Notes about my day" (free text, sent as day_notes)
-      "details": { "m_...": { "part": "", "size": "", "start": "", "grade": "", "tags": [], "avg": 4580, "note": "" } }
+      "details": { "m_...": { "cust": "AB", "pack": "1/2 cut, nylon", "packOther": "", "size": "", "start": "", "grade": "", "tags": [], "avg": 4580, "note": "" } }
                                           // the CARD: what the NEXT coils on that machine get (cleared by NEW SHIFT);
                                           // "avg" = average coil weight (lbs) that LOG COIL logs ("total" / "coils" when both are set); "note" goes on the next coil only
     },
@@ -35,7 +35,7 @@
     "coils": [                            // table: coils (FK machines.id)
       { "id": "c_...", "machineId": "m_...", "loggedAt": ISO, "weight": 450.5,  // lb
         "coilNo": "", "heatNo": "", "size": "", "notes": "",          // size = finish size in inches (".600")
-        "part": "", "grade": "", "tags": ["Grease", "Shape change", "Stainless", "Other"],  // part # (customer), grade, run conditions
+        "cust": "AB", "pack": "", "packOther": "", "grade": "", "tags": ["Grease", "Shape change", "Stainless", "Other"],  // customer code, packaging (and its Other text), grade, run conditions
         "rep": "" | "card" | "last",      // one-tap LOG COIL weight: card = the card's avg weight, last = the last coil's weight, "" = typed
         "downtimeMin": null | number, "downtimeReason": "" }
     ],
@@ -359,6 +359,11 @@
   .pay-notes div + div { margin-top: 0.3rem; }
   select.in.empty { color: rgba(57, 255, 106, 0.35); }
   select.in option { color: var(--white); }
+  .pack-pick .in[hidden] { display: none !important; }
+  .pack-pick { display: block; }
+  .field > .in[hidden] { display: none !important; }
+  .field > select.in + .in { margin-top: 0.5rem; }
+  .pack-pick .in + .in { margin-top: 0.5rem; }
 
   /* SIMPLE / FULL view */
   .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.75rem; row-gap: 0.6rem; align-items: start; }
@@ -1278,9 +1283,38 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   var SPLITS = { half: { n: 2, tag: "Cut in half", txt: "1/2", lbl: "CUT IN HALF" }, third: { n: 3, tag: "Thirds", txt: "1/3", lbl: "THIRDS" } };
   function splitOf(v) { return v === "half" || v === "third" ? v : ""; }
   function splitPcs(v) { var x = SPLITS[splitOf(v)]; return x ? x.n : 1; }
+  /* PACKAGING on the job card (how the coil leaves the draw). Stored exactly as written on each coil. The three cut choices
+     are what used to be the COIL SPLIT buttons: a 1/2 cut counts each piece as 1/2 coil, thirds as 1/3 (two halves = 1 coil). */
+  var PACKS = [["Furnace work", ""], ["Full coil, 4 steel bands", ""], ["Full coil, nylon", ""], ["Full coil, off carrier", ""], ["1/2 cut, nylon", "half"],
+    ["1/2 cut, 4 steel bands", "half"], ["Cut in thirds, 4 steel bands", "third"], ["No banding", ""], ["Mac Fogg", ""], ["Mac Fogg + a belly", ""], ["Other", ""]];
+  function packOf(v) { var t = trim(str(v, 80)).toLowerCase(), r = ""; PACKS.forEach(function (x) { if (x[0].toLowerCase() === t) r = x[0]; }); return r; }
+  function packSplit(v) { var r = ""; PACKS.forEach(function (x) { if (x[0] === v) r = x[1]; }); return r; }
+  function packText(pack, other) { return pack === "Other" ? (trim(other) ? "Other: " + trim(other) : "Other") : pack || ""; }
+  function custOf(v) { return trim(str(v, 12)).replace(/\s+/g, "").toUpperCase(); }
+  // the packaging picker (a menu that starts on "Select packaging", plus a short box when Other is picked); used on the card and in coil edits
+  function packPicker(idp, pack, other, onChange) {
+    var sel = el("select", "in"); sel.id = idp + "pack"; sel.setAttribute("aria-label", "Packaging");
+    var o0 = el("option", null, "Select packaging"); o0.value = ""; sel.appendChild(o0);
+    PACKS.forEach(function (x) { var o = el("option", null, x[0]); o.value = x[0]; sel.appendChild(o); });
+    sel.value = packOf(pack);
+    var oth = input("text", idp + "pack-other", other || "", { maxlength: "60", placeholder: "Pallet", autocomplete: "off", "aria-label": "Packaging, other" });
+    var wrap = el("div", "pack-pick"); wrap.appendChild(sel); wrap.appendChild(oth);
+    var paint = function () { sel.className = "in" + (sel.value ? "" : " empty"); oth.hidden = sel.value !== "Other"; };
+    paint();
+    sel.addEventListener("change", function () { paint(); if (sel.value === "Other") { try { oth.focus({ preventScroll: true }); } catch (e) {} } if (onChange) onChange(); });
+    oth.addEventListener("input", function () { if (onChange) onChange(); });
+    return { el: wrap, sel: sel, other: oth, get: function () { return { pack: packOf(sel.value), other: sel.value === "Other" ? trim(str(oth.value, 60)).replace(/\s+/g, " ") : "" }; } };
+  }
+  // the customer code box: usually two letters, shown and saved upper case
+  function custInput(id, val) {
+    var i = input("text", id, custOf(val), { maxlength: "12", placeholder: "AB", autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: "false", enterkeyhint: "next" });
+    i.style.textTransform = "uppercase";
+    i.addEventListener("input", function () { var v = custOf(i.value); if (v !== i.value) i.value = v; });
+    return i;
+  }
   function cleanDetail(d) {
     d = d && typeof d === "object" ? d : {};
-    var o = { part: trim(str(d.part, 60)).replace(/\s+/g, " "), size: normSize(str(d.size, 40)), grade: gradeNorm(str(d.grade, 40)), tags: cleanTags(d.tags), note: trim(str(d.note, 300)),
+    var o = { part: trim(str(d.part, 60)).replace(/\s+/g, " "), cust: custOf(d.cust), size: normSize(str(d.size, 40)), grade: gradeNorm(str(d.grade, 40)), tags: cleanTags(d.tags), note: trim(str(d.note, 300)),
       start: normSize(str(d.start, 40)), card: trim(str(d.card, 40)).replace(/\s+/g, " ") };
     var av = avgNum(d.avg); if (av != null) o.avg = av;
     var cn = coilsOnCard(d.coils); if (cn != null) o.coils = cn;
@@ -1289,10 +1323,14 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     // other shifts and people may have run some, so no "X of 10" for a carried card). Changing the card # drops it.
     if (o.card && d.priorCard === cardKey(o.card)) { o.priorCard = d.priorCard; var pr = num(d.prior); if (pr > 0 && pr <= 1000) o.prior = Math.round(pr); }
     if (d.shape === "shape") { o.shape = "shape"; var r = redNum(d.red); if (r != null) o.red = r; }
-    if (splitOf(d.split)) o.split = splitOf(d.split);
+    var pk = packOf(d.pack);
+    if (pk) { o.pack = pk; if (pk === "Other") { var po = trim(str(d.packOther, 60)).replace(/\s+/g, " "); if (po) o.packOther = po; } }
+    // the packaging picked decides the split; a card saved before packaging existed keeps the split it had
+    var sp = pk ? packSplit(pk) : splitOf(d.split);
+    if (sp) o.split = sp;
     if (o.size && d.sizeKeep === o.size) o.sizeKeep = o.size;     // "Keep 600": the operator said so; don't ask again
     if (o.start && d.startKeep === o.start) o.startKeep = o.start;
-    return o.part || o.size || o.grade || o.tags.length || o.note || o.start || o.shape || o.split || o.avg || o.card || o.coils || o.total ? o : null;
+    return o.part || o.cust || o.pack || o.size || o.grade || o.tags.length || o.note || o.start || o.shape || o.split || o.avg || o.card || o.coils || o.total ? o : null;
   }
   // card total weight (lbs): plain number, commas ok, up to 2,000,000
   function cardTotal(v) { var t = String(v == null ? "" : v).replace(/,/g, "").trim(); if (!/^\d+(?:\.\d)?$/.test(t)) return null; var n = +t; return n > 0 && n <= 2000000 ? n : null; }
@@ -1315,7 +1353,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (!d) return "";
     var sz = d.start && d.size ? d.start + " to " + d.size : d.size ? d.size : d.start ? d.start + " start" : "";
     if (d.shape === "shape") sz = ("SHAPE " + sz).trim();
-    return [d.card ? "#" + d.card + (d.coils ? " (" + d.coils + " coils)" : "") : d.coils ? d.coils + " coils" : "", sz, d.grade, (d.tags || []).join(" + "), d.split ? SPLITS[d.split].tag : "", d.avg ? fmtLb(d.avg) + " lbs" : "", d.part].filter(Boolean).join(" \u00b7 ");
+    return [d.card ? "#" + d.card + (d.coils ? " (" + d.coils + " coils)" : "") : d.coils ? d.coils + " coils" : "", sz, d.grade, (d.tags || []).join(" + "), d.pack ? packText(d.pack, d.packOther) : d.split ? SPLITS[d.split].tag : "", d.avg ? fmtLb(d.avg) + " lbs" : "", d.cust || d.part].filter(Boolean).join(" \u00b7 ");
   }
   // grade: uppercase, trimmed, letter suffix off ("4037 CHQ" -> "4037"); the B in 10B21 stays (same rule as Fields.grade)
   function gradeNorm(v) {
@@ -1358,7 +1396,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var st = d.start || d.startSize || "", size = q(d.size) + (st ? " from " + q(st) : ""), ra = reductionFor({ size: d.size, start: st, shape: d.shape, red: d.red });
     if (ra != null) size += " (" + ra + "% RA)";
     if (d.shape === "shape") size = ("SHAPE " + size).trim();
-    return [d.part, size, d.grade, (d.tags || []).join(" + "), withNote ? d.notes || d.note : ""].filter(Boolean).join(" \u00b7 ");
+    return [d.cust || d.part, d.pack ? packText(d.pack, d.packOther) : "", size, d.grade, (d.tags || []).join(" + "), withNote ? d.notes || d.note : ""].filter(Boolean).join(" \u00b7 ");
   }
 
   function sanitize(p) {
@@ -1405,9 +1443,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var dt = num(c.downtimeMin);
       return { id: str(c.id, 64) || uid("c"), machineId: c.machineId, loggedAt: c.loggedAt, weight: num(c.weight),
         coilNo: str(c.coilNo, 40), heatNo: str(c.heatNo, 40), size: str(c.size, 40), notes: str(c.notes, 500), card: str(c.card, 40),
-        part: str(c.part, 60), grade: gradeNorm(str(c.grade, 40)), tags: cleanTags(c.tags), startSize: str(c.startSize, 40),
+        part: str(c.part, 60), cust: custOf(c.cust), pack: packOf(c.pack), packOther: packOf(c.pack) === "Other" ? trim(str(c.packOther, 60)) : "", grade: gradeNorm(str(c.grade, 40)), tags: cleanTags(c.tags), startSize: str(c.startSize, 40),
         shape: c.shape === "shape" ? "shape" : "", red: c.shape === "shape" ? redNum(c.red) : null,
-        rep: c.rep === "card" || c.rep === "last" ? c.rep : "", split: splitOf(c.split),
+        rep: c.rep === "card" || c.rep === "last" ? c.rep : "", split: packOf(c.pack) ? packSplit(packOf(c.pack)) : splitOf(c.split),
         downtimeMin: dt >= 0 ? dt : null, downtimeReason: str(c.downtimeReason, 200) };
     }) : [];
     var downtime = Array.isArray(p.downtime) ? p.downtime.filter(function (d) {
@@ -2019,7 +2057,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   }
   function detRows(rows, label, d) {
     if (!d) return;
-    if (d.part) rows.push([label + " part #", d.part]);
+    if (d.cust) rows.push([label + " customer code", d.cust]);
+    else if (d.part) rows.push([label + " part #", d.part]);
+    if (d.pack) rows.push([label + " packaging", packText(d.pack, d.packOther)]);
     if (d.size) rows.push([label + " finish size", d.size + (sizeInch(d.size) != null ? " in" : "")]);
     if (d.grade) rows.push([label + " grade", d.grade]);
     rows.push([label + " draw type", d.shape === "shape" ? "Shape" : "Round"]);
@@ -2027,7 +2067,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var rr = reductionFor(d); if (rr != null) rows.push([label + " reduction", rr + "%" + (d.shape === "shape" ? " (typed)" : "")]);
     if (d.tags && d.tags.length) rows.push([label + " conditions", d.tags.join(" + ")]);
     if (d.avg) rows.push([label + " avg coil weight", fmtLb(d.avg) + " lbs"]);
-    if (d.split) rows.push([label + " coil split", SPLITS[d.split].tag + (d.avg ? ": " + fmtLb(Math.round(d.avg / splitPcs(d.split) * 10) / 10) + " lbs a piece" : "")]);
+    if (d.split) rows.push([label + " coil count", SPLITS[d.split].tag + (d.avg ? ": " + fmtLb(Math.round(d.avg / splitPcs(d.split) * 10) / 10) + " lbs a piece" : "")]);
     if (d.note) rows.push([label + " note (next coil)", d.note]);
   }
   $("ask-yes").addEventListener("click", function () { closeAsk(true); });
@@ -2092,7 +2132,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   function addCoil(machineId, w, extra, rep) {
     var d = extra ? {} : (state.shift.details || {})[machineId] || {};
     var c = { id: uid("c"), machineId: machineId, loggedAt: iso(Date.now()), weight: w, coilNo: "", heatNo: "", rep: rep === "card" || rep === "last" ? rep : "",
-      card: d.card || "", size: d.size || "", startSize: d.start || "", shape: d.shape === "shape" ? "shape" : "", red: d.shape === "shape" && d.red != null ? d.red : null, notes: d.note || "", part: d.part || "", grade: d.grade || "", tags: (d.tags || []).slice(), split: splitOf(d.split),
+      card: d.card || "", size: d.size || "", startSize: d.start || "", shape: d.shape === "shape" ? "shape" : "", red: d.shape === "shape" && d.red != null ? d.red : null, notes: d.note || "", part: d.part || "", cust: d.cust || "", pack: d.pack || "", packOther: d.packOther || "", grade: d.grade || "", tags: (d.tags || []).slice(), split: splitOf(d.split),
       downtimeMin: null, downtimeReason: "" };
     if (extra) {   // a scanned card: its own card #, size and note, and the time the scan page worked out
       c.coilNo = str(extra.coilNo, 40); c.size = str(extra.size, 40); c.notes = str(extra.notes, 300);
@@ -2340,7 +2380,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     };
     var iw = f("Coil weight (lbs)", "weight", "text", { inputmode: "decimal", autocomplete: "off" });
     var icn = f("Coil #", "coilNo", "text", { maxlength: "40" });
-    var ip = f("Part #", "part", "text", { maxlength: "60", placeholder: "Customer part #", autocomplete: "off" });
+    var icc = custInput("ce-cust", c.cust); g.appendChild(field("Customer code", icc, "")); g.lastChild.style.marginBottom = "0";
+    var ipk = packPicker("ce-", c.pack, c.packOther); var ipw = field("Packaging", ipk.sel, ""); ipw.appendChild(ipk.other); ipw.style.marginBottom = "0"; g.appendChild(ipw);
     var is = f("Finish size (in)", "size", "text", { maxlength: "40", placeholder: ".600", inputmode: "decimal", autocomplete: "off" });
     var ig = f("Grade", "grade", "text", { maxlength: "40", placeholder: "10B21", autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: "false" }); ig.style.textTransform = "uppercase";
     var iss = f("Start size (in)", "startSize", "text", { maxlength: "40", placeholder: ".750", inputmode: "decimal", autocomplete: "off" });
@@ -2357,18 +2398,20 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var shp = ish.get();
       if (shp.bad) { setText(err, "Reduction must be a % between 0 and 100, or blank."); return; }
       var rest = { coilNo: str(icn.value, 40), size: normSize(is.value), dm: num(idm.value), dr: str(idr.value, 200), notes: str(ino.value, 500),
-        part: trim(str(ip.value, 60)).replace(/\s+/g, " "), grade: gradeNorm(str(ig.value, 40)), tags: it.get(), startSize: normSize(iss.value) };
+        cust: custOf(icc.value), pk: ipk.get(), grade: gradeNorm(str(ig.value, 40)), tags: it.get(), startSize: normSize(iss.value) };
+      // packaging picked = the coil count follows it (a 1/2 cut piece counts 1/2); packaging left empty keeps the coil's split
+      var newSplit = rest.pk.pack ? packSplit(rest.pk.pack) : splitOf(c.split);
       checkCoilWeight(iw.value, iw, function (msg) { setText(err, msg); }, function (w) {
       var sz = { label: "Finish size", v: rest.size, old: c.size || "" }, ss = { label: "Start size", v: rest.startSize, old: c.startSize || "" };
       pickSizes([sz, ss], function () {
       rest.size = sz.v; rest.startSize = ss.v;
       c.weight = w;
-      c.coilNo = rest.coilNo; c.size = rest.size; c.part = rest.part; c.grade = rest.grade; c.tags = rest.tags; c.startSize = rest.startSize;
+      c.coilNo = rest.coilNo; c.size = rest.size; c.cust = rest.cust; c.pack = rest.pk.pack; c.packOther = rest.pk.other; c.split = newSplit; c.grade = rest.grade; c.tags = rest.tags; c.startSize = rest.startSize;
       c.shape = shp.shape; c.red = shp.red;
       c.downtimeMin = rest.dm >= 0 ? rest.dm : null; c.downtimeReason = rest.dr; c.notes = rest.notes;
       editingCoil = null; save(); tick(); renderAdvanced(); if (rcOpen) renderRecent();
       });
-      }, splitPcs(c.split));
+      }, splitPcs(newSplit));
     }));
     line.appendChild(smallBtn("DELETE COIL", "warn", function () {
       askConfirm("Delete this " + fmtLb(c.weight) + " lbs coil?", "Delete it", "Keep it", function () {
@@ -2405,10 +2448,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var breaks = s.breakMode === "list" ? s.breaks.map(function (b) { return b.start + "/" + b.minutes; }).join(" ") : s.breakTotalMin + " total";
     var head = ["record_type", "shift_id", "shift_date", "operator", "shift_start", "shift_end", "breaks", "machine_id", "machine_slot",
       "machine_name", "need_rate_lb_hr", "record_id", "logged_at", "weight_lb", "coil_no", "heat_no", "size", "notes", "downtime_min", "downtime_reason",
-      "downtime_start", "downtime_end", "downtime_lb_deducted", "part_no", "grade", "run_conditions", "day_notes"];
+      "downtime_start", "downtime_end", "downtime_lb_deducted", "customer_code", "grade", "run_conditions", "packaging", "day_notes"];
     var rows = [head];
     var mrow = function (type, m, rec, det) {
-      return [type, s.id, s.date, s.operator, s.start, s.end, breaks, m.id, m.slot, m.name, m.needRate].concat(rec).concat(det || ["", "", ""]).concat([s.dayNotes || ""]);
+      return [type, s.id, s.date, s.operator, s.start, s.end, breaks, m.id, m.slot, m.name, m.needRate].concat(rec).concat(det || ["", "", "", ""]).concat([s.dayNotes || ""]);
     };
     var drow = function (m, d) {
       var x = imp[d.id];
@@ -2420,7 +2463,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       rateSum += m.needRate;
       rows.push(mrow("machine", m, ["", "", "", "", "", "", "", "", "", "", "", ""]));
       coilsOf(m.id).forEach(function (c) {
-        rows.push(mrow("coil", m, [c.id, c.loggedAt, c.weight, c.coilNo, c.heatNo, c.size, c.notes, c.downtimeMin, c.downtimeReason, "", "", ""], [c.part || "", c.grade || "", (c.tags || []).join("; ")]));
+        rows.push(mrow("coil", m, [c.id, c.loggedAt, c.weight, c.coilNo, c.heatNo, c.size, c.notes, c.downtimeMin, c.downtimeReason, "", "", ""], [c.cust || "", c.grade || "", (c.tags || []).join("; "), packText(c.pack, c.packOther)]));
       });
       state.downtime.filter(function (d) { return d.machineId === m.id; }).forEach(function (d) { rows.push(drow(m, d)); });
     });
@@ -2798,12 +2841,13 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         state.machines.forEach(function (mm) { var op = el("option", null, mm.name); op.value = mm.id; ms.appendChild(op); });
         ms.value = c.machineId;
         ed.appendChild(field("Coil weight (lbs)", wi)); ed.appendChild(field("Machine", ms));
-        var rp = input("text", "rc-part-" + k, c.part || "", { maxlength: "60", placeholder: "Customer part #", autocomplete: "off" });
+        var rcc = custInput("rc-cust-" + k, c.cust);
+        var rpk = packPicker("rc-" + k + "-", c.pack, c.packOther);
         var rs = input("text", "rc-size-" + k, c.size || "", { maxlength: "40", placeholder: ".600", inputmode: "decimal", autocomplete: "off" });
         var rg = input("text", "rc-grade-" + k, c.grade || "", { maxlength: "40", placeholder: "10B21", autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: "false" }); rg.style.textTransform = "uppercase";
         var rn = input("text", "rc-note-" + k, c.notes || "", { maxlength: "300", placeholder: "Note for this coil", autocomplete: "off" });
         var rt = tagChips(c.tags, "rc-tag-" + k + "-");
-        ed.appendChild(field("Part #", rp, "det-full")); ed.appendChild(field("Finish size (in)", rs)); ed.appendChild(field("Grade", rg));
+        ed.appendChild(field("Customer code", rcc, "det-full")); ed.appendChild(field("Packaging", rpk.sel, "det-full")); ed.lastChild.appendChild(rpk.other); ed.appendChild(field("Finish size (in)", rs)); ed.appendChild(field("Grade", rg));
         var rsh = shapePicker("rc-" + k + "-", c.shape, c.red); ed.appendChild(rsh.el);
         var rtw = el("div", "field det-full"); rtw.appendChild(el("span", "lbl", "Run conditions")); rtw.appendChild(rt.el); ed.appendChild(rtw);
         ed.appendChild(field("Note", rn, "det-full"));
@@ -2816,11 +2860,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
             var sz = { label: "Finish size", v: normSize(rs.value), old: c.size || "" };
             pickSizes([sz], function () {
               c.weight = w; if (machineById(ms.value)) c.machineId = ms.value;
-              c.part = trim(str(rp.value, 60)).replace(/\s+/g, " "); c.size = sz.v; c.grade = gradeNorm(str(rg.value, 40));
+              var pkv = rpk.get(); c.cust = custOf(rcc.value); c.pack = pkv.pack; c.packOther = pkv.other; if (pkv.pack) c.split = packSplit(pkv.pack); c.size = sz.v; c.grade = gradeNorm(str(rg.value, 40));
               c.tags = rt.get(); c.notes = trim(str(rn.value, 300)); c.shape = shp.shape; c.red = shp.red;
               rcEdit = null; rcHl = c.id; save(); tick(); if (advOpen) renderAdvanced(); renderRecent();
             });
-          }, splitPcs(c.split));
+          }, splitPcs(rpk.get().pack ? packSplit(rpk.get().pack) : c.split));
         }); sv.id = "rc-save-" + k;
         var cx = smallBtn("CANCEL", "", function () { rcEdit = null; renderRecent(); });
         bs.appendChild(sv); bs.appendChild(cx); ed.appendChild(bs); ed.appendChild(er);
@@ -3343,7 +3387,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var icd = input("text", "det-card", cur.card || "", { maxlength: "40", placeholder: "335826", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "off", enterkeyhint: "next" });   // text, so a leading 0 stays
     var itt = input("text", "det-total", cur.total ? String(cur.total) : "", { maxlength: "10", placeholder: "41528", inputmode: "decimal", autocomplete: "off", enterkeyhint: "next" });
     var icn = input("text", "det-coils", cur.coils ? String(cur.coils) : "", { maxlength: "3", placeholder: "10", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "off", enterkeyhint: "next" });
-    var ip = input("text", "det-part", cur.part || "", { maxlength: "60", placeholder: "Customer part #", autocomplete: "off", autocapitalize: "characters", enterkeyhint: "next" });
+    var icc = custInput("det-cust", cur.cust);
     var shape = cur.shape === "shape" ? "shape" : "round";
     var ird = input("text", "det-red", cur.red != null ? String(cur.red) : "", { maxlength: "5", placeholder: "30", inputmode: "decimal", autocomplete: "off", enterkeyhint: "done" });
     var seg = el("div", "det-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Draw type");
@@ -3352,13 +3396,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       b.addEventListener("click", function () { shape = v; segBtns.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); redW.hidden = shape !== "shape"; paintRa(); put(); if (pnKick) pnKick(); });
       seg.appendChild(b); return b;
     });
-    var split = splitOf(cur.split);
-    var spSeg = el("div", "det-seg det-split"); spSeg.setAttribute("role", "group"); spSeg.setAttribute("aria-label", "Coil split");
-    var spBtns = [["", "FULL"], ["half", "CUT IN HALF"], ["third", "THIRDS"]].map(function (v) {
-      var b = el("button", null, v[1]); b.type = "button"; b.id = "det-split-" + (v[0] || "full"); b.setAttribute("aria-pressed", String(split === v[0]));
-      b.addEventListener("click", function () { split = v[0]; spBtns.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); put(); paintAvg(); });
-      spSeg.appendChild(b); return b;
-    });
+    // PACKAGING picks the coil count: a 1/2 cut counts each piece 1/2 coil, thirds 1/3. A card saved before packaging existed keeps its old split until packaging is picked.
+    var split = splitOf(cur.split), pk;
+    pk = packPicker("det-", cur.pack, cur.packOther, function () { split = packSplit(pk.get().pack); put(); paintAvg(); });
     var ra = el("p", "det-ra"); ra.id = "det-ra";
     var paintRa = function () {
       if (shape === "shape") { var t = redNum(ird.value); setText(ra, t != null ? "Shape draw: reduction " + t + "% (typed)." : "Shape draw: reduction isn't worked out from sizes. Type it if you know it."); return; }
@@ -3384,7 +3424,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var r1 = el("div", "row2"); r1.appendChild(field("Start size (in)", ist)); r1.appendChild(field("Finish size (in)", is)); form.appendChild(r1);
     form.appendChild(ra); paintRa();
     var rT = el("div", "row2"); rT.appendChild(field("Card total (lbs)", itt)); rT.appendChild(field("Avg weight (lbs)", iav)); form.appendChild(rT);
-    var spW = el("div", "field"); spW.appendChild(el("span", "lbl", "Coil split")); spW.lastChild.style.display = "block"; spW.lastChild.style.marginBottom = "0.4rem"; spW.appendChild(spSeg); form.appendChild(spW);
+    form.appendChild(field("Packaging", pk.sel, "")); form.lastChild.appendChild(pk.other);
     form.appendChild(avMsg); paintAvg();
     form.appendChild(field("Grade", ig));
     // PRIOR NOTES: finish size + grade (+ start size / reduction) typed = earlier runs of the same job are checked and any notes pop up
@@ -3396,24 +3436,24 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var tw = el("div", "field"); tw.appendChild(el("span", "lbl", "Conditions (tap all that apply)")); tw.lastChild.style.display = "block"; tw.lastChild.style.marginBottom = "0.4rem"; tw.appendChild(it.el); form.appendChild(tw);
     var sw = el("div", "field"); sw.appendChild(el("span", "lbl", "Draw type")); sw.lastChild.style.display = "block"; sw.lastChild.style.marginBottom = "0.4rem"; sw.appendChild(seg); form.appendChild(sw);
     var redW = field("Reduction % (optional)", ird); redW.hidden = shape !== "shape"; form.appendChild(redW);
-    form.appendChild(field("Part #", ip));
+    form.appendChild(field("Customer code", icc));
     form.appendChild(field("Note", ino));
     body.appendChild(form);
     var put = function () {
-      var d = cleanDetail({ part: ip.value, size: is.value, grade: ig.value, tags: it.get(), note: ino.value, start: ist.value, shape: shape, red: ird.value, split: split, avg: iav.value, card: icd.value, coils: icn.value, total: itt.value,
+      var pv = pk.get(), d = cleanDetail({ part: cur.part, cust: icc.value, pack: pv.pack, packOther: pv.other, size: is.value, grade: ig.value, tags: it.get(), note: ino.value, start: ist.value, shape: shape, red: ird.value, split: split, avg: iav.value, card: icd.value, coils: icn.value, total: itt.value,
         sizeKeep: cur.sizeKeep, startKeep: cur.startKeep, prior: cur.prior, priorCard: cur.priorCard });
       if (!state.shift.details) state.shift.details = {};
       if (d) state.shift.details[m.id] = d; else delete state.shift.details[m.id];
       save(); paintDet();
     };
-    [ip, is, ig, ino, ist, ird, iav, icd, icn, itt].forEach(function (x) { x.addEventListener("input", put); });
+    [icc, is, ig, ino, ist, ird, iav, icd, icn, itt].forEach(function (x) { x.addEventListener("input", put); });
     [itt, icn].forEach(function (x) { x.addEventListener("input", paintAvg); });
     [is, ist, ird].forEach(function (x) { x.addEventListener("input", paintRa); });
     iav.addEventListener("input", paintAvg);
     is.addEventListener("blur", function () { var v = normSize(is.value); if (v !== is.value) { is.value = v; put(); } });
     ist.addEventListener("blur", function () { var v = normSize(ist.value); if (v !== ist.value) { ist.value = v; put(); } });
     it.el.onchange2 = put;
-    if (fresh) { try { ist.focus({ preventScroll: true }); } catch (e) {} }
+    if (fresh) { try { icd.focus({ preventScroll: true }); } catch (e) {} }   // the first box is Card #
     var clr = el("button", "btn warn sh-btn", "CLEAR CARD"); clr.type = "button"; clr.id = "det-clear";
     clr.addEventListener("click", function () { if (state.shift.details) delete state.shift.details[m.id]; save(); paintDet(); renderDetails(body, m.id); });
     body.appendChild(clr);
@@ -4085,7 +4125,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var sp = SPLITS[splitOf(c.split)], tg = cleanTags(c.tags);
       if (sp && tg.indexOf(sp.tag) < 0) tg = tg.slice(0, 7).concat([sp.tag]);
       return { work_order: str(c.card || c.coilNo || "", 30), weight: mlR(c.weight, 1), avg_wgt: mlR(c.weight, 1), coils_in: 1, coils_out: 1, coils_text: sp ? sp.txt : "1", machine: mlName(m), draw: m ? machineDraw(m) : null,
-        finish: str(c.size || "", 40), grade: gradeNorm(str(c.grade || "", 40)), part: str(c.part || "", 60), tags: tg, note: str(c.notes || "", 300), split: splitOf(c.split),
+        finish: str(c.size || "", 40), grade: gradeNorm(str(c.grade || "", 40)), part: str(c.part || "", 60), packaging: packOf(c.pack), packaging_other: packOf(c.pack) === "Other" ? str(c.packOther || "", 60) : "", customer_code: custOf(c.cust), tags: tg, note: str(c.notes || "", 300), split: splitOf(c.split),
         start_size: str(c.startSize || "", 40), shape: c.shape === "shape" ? "shape" : "round", reduction: reductionFor(c), repeat: c.rep || "" };
     });
     var downtime = [], problems = [];

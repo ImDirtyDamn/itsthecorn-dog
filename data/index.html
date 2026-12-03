@@ -337,12 +337,12 @@ details.rp-cols>summary span{color:var(--fg-dim)}
   <div class="btns"><button id="cno" type="button" class="big">CANCEL</button><button id="cyes" type="button" class="big warn">DELETE</button></div></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="config.js"></script>
-<script src="hover.js?v=3"></script>
-<script src="analyze.js?v=12"></script>
-<script src="granular.js?v=3"></script>
+<script src="hover.js?v=4"></script>
+<script src="analyze.js?v=13"></script>
+<script src="granular.js?v=4"></script>
 <script src="lookup.js?v=6"></script>
 <script src="fields.js?v=4"></script>
-<script src="report.js?v=8"></script>
+<script src="report.js?v=9"></script>
 <script src="overview.js?v=5"></script>
 <script>
 (function () {
@@ -580,7 +580,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
      Asks the database first (GET /find, every log). If that isn't there (older database), it searches the logs loaded
      on this page instead, opening each shift's coils once (read only) for coil fields. */
   var SFIELDS = [["all", "All fields"], ["day", "Day notes"], ["coil", "Coil notes"], ["problems", "Problems / downtime"], ["maint", "Maintenance"],
-    ["tips", "Job tips"], ["operator", "Operator"], ["card", "Card #"], ["wo", "Work order"], ["part", "Part #"], ["size", "Size / grade"], ["split", "Coil split / conditions"]];
+    ["tips", "Job tips"], ["operator", "Operator"], ["card", "Card #"], ["wo", "Work order"], ["packaging", "Packaging"], ["customer", "Customer code"], ["size", "Size / grade"], ["split", "Coil split / conditions"]];
   var SQ = { q: "", f: "all", hits: null, terms: [], note: "", busy: false, tips: null }, DC = {};
   function sTerms(q) { return String(q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8); }
   function markUp(t, terms) {
@@ -607,7 +607,11 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     $("sclr").onclick = function () { SQ = { q: "", f: SQ.f, hits: null, terms: [], note: "", busy: false, tips: null }; renderList(); };
   }
   function trim(v) { return String(v == null ? "" : v).replace(/^\s+|\s+$/g, ""); }
-  function needsCoils(f) { return ["all", "coil", "card", "wo", "part", "size", "split", "problems"].indexOf(f) >= 0; }
+  var PACKS = ["Furnace work", "Full coil, 4 steel bands", "Full coil, nylon", "Full coil, off carrier", "1/2 cut, nylon", "1/2 cut, 4 steel bands",
+    "Cut in thirds, 4 steel bands", "No banding", "Mac Fogg", "Mac Fogg + a belly", "Other"];
+  // packaging as written on the coil; "Other" carries what the operator typed
+  function packText(c) { var p = c.packaging || ""; return p === "Other" && c.packaging_other ? "Other: " + c.packaging_other : p; }
+  function needsCoils(f) { return ["all", "coil", "card", "wo", "packaging", "customer", "size", "split", "problems"].indexOf(f) >= 0; }
   // the text of one field of one shift (j = the opened shift, when it was needed)
   function fieldText(f, l, j) {
     var cs = j ? j.coils || [] : [], rc = j && j.raw && j.raw.raw && j.raw.raw.state && Array.isArray(j.raw.raw.state.coils) ? j.raw.raw.state.coils : [];
@@ -618,14 +622,15 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     if (f === "problems") return [l.problems || ""].concat(j ? (j.downtime || []).map(function (d) { return d.reason; }) : []).filter(Boolean).join(" \u00b7 ");
     if (f === "coil") return col(function (c) { return c.note; });
     if (f === "card" || f === "wo") return [col(function (c) { return c.work_order; })].concat(rc.map(function (c) { return c.card || c.coilNo; })).filter(Boolean).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(" \u00b7 ");
-    if (f === "part") return col(function (c) { return c.part; });
+    if (f === "packaging") return col(function (c) { return packText(c); });
+    if (f === "customer") return col(function (c) { return c.customer_code; });
     if (f === "size") return col(function (c) { return [c.start_size && c.start_size + " to", c.finish, c.grade].filter(Boolean).join(" "); });
     if (f === "split") return col(function (c) { return [c.tags ? String(c.tags).split(",").join(" + ") : "", c.coils_text === "1/2" || c.coils_text === "1/3" ? "coils drawn " + c.coils_text : ""].filter(Boolean).join(" "); });
     return "";
   }
   var FLABEL = {}; SFIELDS.forEach(function (x) { FLABEL[x[0]] = x[1]; });
   function matchLog(f, l, j, terms) {
-    var list = f === "all" ? ["day", "coil", "problems", "maint", "operator", "card", "part", "size", "split"] : [f];
+    var list = f === "all" ? ["day", "coil", "problems", "maint", "operator", "card", "packaging", "customer", "size", "split"] : [f];
     var all = list.map(function (k) { return fieldText(k, l, j); }).join(" \n ").toLowerCase();
     if (!terms.every(function (w) { return all.indexOf(w) >= 0; })) return null;
     for (var i = 0; i < list.length; i++) {
@@ -763,7 +768,9 @@ details.rp-cols>summary span{color:var(--fg-dim)}
       if (c.compound || c.package) cells.push(["Draw Compound", c.compound], ["Package", c.package], ["", ""]);
       var spl = /(^|,)\s*Cut in half\s*(,|$)/i.test(c.tags || "") || c.coils_text === "1/2" ? "Cut in half" : /(^|,)\s*Thirds\s*(,|$)/i.test(c.tags || "") || c.coils_text === "1/3" ? "Thirds" : "";
       if (spl) cells.push(["Coil split", spl]);
-      if (c.part || c.tags || c.note) cells.push(["Part #", c.part, "wide"], ["Run conditions", c.tags ? String(c.tags).split(",").join(" + ") : "", "wide"], ["Note", c.note, "wide"]);
+      if (c.packaging) cells.push(["Packaging", packText(c), "wide"]);
+      if (c.customer_code) cells.push(["Customer code", c.customer_code]);
+      if (c.part || c.tags || c.note) cells.push(["Part # (old)", c.part, "wide"], ["Run conditions", c.tags ? String(c.tags).split(",").join(" + ") : "", "wide"], ["Note", c.note, "wide"]);
       // tracker coils never have the paper-card fields: show only what's filled in
       if (tracker) cells = cells.filter(function (x) { return x[0] && x[1] !== null && x[1] !== undefined && x[1] !== "" && x[1] !== "\u2013"; });
       h += '<div class="svrow"><div class="cells">' + cells.map(function (x) { return '<div' + (x[2] ? ' class="' + x[2] + '"' : "") + '><i>' + esc(x[0]) + '</i><b>' + esc(x[1] === null || x[1] === undefined || x[1] === "" ? (x[0] ? "\u2013" : "") : x[1]) + '</b></div>'; }).join("") + '</div></div>';
@@ -817,7 +824,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     editing = { j: j, d: {
       date: L.shift_date || "", start: L.shift_start || "", end: L.shift_end || "", operator: L.operator || "",
       net: L.net_hours, total: L.total_lbs, totalTouched: false,
-      coils: (Array.isArray(raw.coils) ? raw.coils : j.coils).map(function (c) { return { orig: c, weight: c.weight != null ? c.weight : "", machine: c.machine || "", part: c.part || "", finish: c.finish || "", note: c.note || "",
+      coils: (Array.isArray(raw.coils) ? raw.coils : j.coils).map(function (c) { return { orig: c, weight: c.weight != null ? c.weight : "", machine: c.machine || "", cust: c.customer_code || "", pack: c.packaging || "", packOther: c.packaging_other || "", finish: c.finish || "", note: c.note || "",
         shape: c.shape === "shape" ? "shape" : "round", red: c.shape === "shape" && c.reduction != null ? String(c.reduction) : "" }; }),
       downtime: (Array.isArray(raw.downtime) ? raw.downtime : j.downtime).map(function (d) { return { orig: d, machine: d.machine || "", minutes: d.minutes != null ? d.minutes : "", reason: d.reason || "" }; }),
       problems: probs, maintenance: L.maintenance || "", notes: L.day_notes || "", crew: crewSaved()
@@ -838,9 +845,11 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     d.coils.forEach(function (c, i) {
       h += '<div class="edrow"><div class="edhead"><span>COIL ' + (i + 1) + '</span></div><div class="row2">' +
         fld("Weight (lbs)", "ed-cw-" + i, c.weight, 'type="text" inputmode="decimal" autocomplete="off"') + fld("Machine", "ed-cm-" + i, c.machine, 'type="text" maxlength="30" autocomplete="off"') + '</div>' +
-        '<div class="row2">' + fld("Part #", "ed-cp-" + i, c.part, 'type="text" maxlength="60" autocomplete="off"') + fld("Finish size (in)", "ed-cf-" + i, c.finish, 'type="text" inputmode="decimal" maxlength="40" autocomplete="off"') + '</div>' +
+        '<div class="row2">' + fld("Customer code", "ed-cp-" + i, c.cust, 'type="text" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="AB" style="text-transform:uppercase"') + fld("Finish size (in)", "ed-cf-" + i, c.finish, 'type="text" inputmode="decimal" maxlength="40" autocomplete="off"') + '</div>' +
         '<div class="row2"><div class="field"><label class="lbl" for="ed-cs-' + i + '">Draw type</label><select class="in" id="ed-cs-' + i + '"><option value="round"' + (c.shape !== "shape" ? " selected" : "") + '>Round</option><option value="shape"' + (c.shape === "shape" ? " selected" : "") + '>Shape</option></select></div>' +
         '<div id="ed-crw-' + i + '"' + (c.shape === "shape" ? "" : " hidden") + '>' + fld("Reduction % (optional)", "ed-cr-" + i, c.red, 'type="text" inputmode="decimal" maxlength="5" autocomplete="off"') + '</div></div>' +
+        '<div class="field"><label class="lbl" for="ed-ck-' + i + '">Packaging</label><select class="in" id="ed-ck-' + i + '"><option value="">Not written</option>' + PACKS.map(function (x) { return '<option value="' + esc(x) + '"' + (c.pack === x ? " selected" : "") + '>' + esc(x) + '</option>'; }).join("") + '</select>' +
+        '<input class="in" id="ed-ckx-' + i + '" type="text" maxlength="60" placeholder="Pallet" autocomplete="off" value="' + esc(c.packOther || "") + '"' + (c.pack === "Other" ? "" : " hidden") + ' style="margin-top:8px"></div>' +
         fld("Note", "ed-cn-" + i, c.note, 'type="text" maxlength="300" autocomplete="off"') +
         '<button type="button" class="warn rm" data-rmc="' + i + '">REMOVE THIS COIL</button></div>';
     });
@@ -874,14 +883,15 @@ details.rp-cols>summary span{color:var(--fg-dim)}
     var retotal = function () { if (d.totalTouched) return; d.total = Math.round(sumCoils(d) * 10) / 10; if ($("ed-total")) $("ed-total").value = d.total; };
     d.coils.forEach(function (c, i) {
       bind("ed-cw-" + i, function (v) { c.weight = v; c.changedW = true; retotal(); }); bind("ed-cm-" + i, function (v) { c.machine = v; });
-      bind("ed-cp-" + i, function (v) { c.part = v; }); bind("ed-cf-" + i, function (v) { c.finish = v; }); bind("ed-cn-" + i, function (v) { c.note = v; });
+      bind("ed-cp-" + i, function (v) { c.cust = v.replace(/\s+/g, "").toUpperCase(); }); bind("ed-ckx-" + i, function (v) { c.packOther = v; });
+      $("ed-ck-" + i).addEventListener("change", function () { c.pack = $("ed-ck-" + i).value; $("ed-ckx-" + i).hidden = c.pack !== "Other"; }); bind("ed-cf-" + i, function (v) { c.finish = v; }); bind("ed-cn-" + i, function (v) { c.note = v; });
       bind("ed-cr-" + i, function (v) { c.red = v; });
       $("ed-cs-" + i).addEventListener("change", function () { c.shape = $("ed-cs-" + i).value; $("ed-crw-" + i).hidden = c.shape !== "shape"; });
     });
     d.downtime.forEach(function (x, i) { bind("ed-dm-" + i, function (v) { x.machine = v; }); bind("ed-dn-" + i, function (v) { x.minutes = v; }); bind("ed-dr-" + i, function (v) { x.reason = v; }); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-rmc]"), function (b) { b.onclick = function () { d.coils.splice(+b.getAttribute("data-rmc"), 1); retotal(); renderEdit(); }; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-rmd]"), function (b) { b.onclick = function () { d.downtime.splice(+b.getAttribute("data-rmd"), 1); renderEdit(); }; });
-    $("ed-addc").onclick = function () { var last = d.coils[d.coils.length - 1]; d.coils.push({ orig: null, weight: "", machine: last ? last.machine : "", part: last ? last.part : "", finish: last ? last.finish : "", note: "" }); renderEdit(); var w = $("ed-cw-" + (d.coils.length - 1)); if (w) { w.scrollIntoView({ block: "center" }); w.focus(); } };
+    $("ed-addc").onclick = function () { var last = d.coils[d.coils.length - 1]; d.coils.push({ orig: null, weight: "", machine: last ? last.machine : "", cust: last ? last.cust : "", pack: last ? last.pack : "", packOther: last ? last.packOther : "", finish: last ? last.finish : "", note: "" }); renderEdit(); var w = $("ed-cw-" + (d.coils.length - 1)); if (w) { w.scrollIntoView({ block: "center" }); w.focus(); } };
     $("ed-addd").onclick = function () { d.downtime.push({ orig: null, machine: "", minutes: "", reason: "" }); renderEdit(); };
     $("ed-cancel").onclick = leaveEdit;
     $("ed-save").onclick = reviewEdit;
@@ -904,7 +914,9 @@ details.rp-cols>summary span{color:var(--fg-dim)}
       // one coil per row (the tracker's rows): its avg weight is its weight
       if (w !== "" && (!c.orig || c.orig.coils_in === 1 || c.orig.avg_wgt === oldW)) { o.avg_wgt = +w; if (!c.orig) o.coils_in = 1; }
       if ((c.orig ? c.orig.machine || "" : "") !== c.machine.trim()) { o.machine = c.machine.trim(); delete o.draw; }
-      o.part = c.part.trim(); o.finish = c.finish.trim(); o.note = c.note.trim();
+      // an old part # on the coil is left exactly as it was (it isn't collected any more)
+      o.customer_code = String(c.cust || "").replace(/\s+/g, "").toUpperCase(); o.packaging = c.pack || ""; o.packaging_other = c.pack === "Other" ? String(c.packOther || "").trim() : "";
+      o.finish = c.finish.trim(); o.note = c.note.trim();
       var redT = String(c.red || "").trim(), oldShape = c.orig && c.orig.shape === "shape" ? "shape" : "round", oldRed = oldShape === "shape" && c.orig.reduction != null ? +c.orig.reduction : null;
       if (c.shape === "shape" && redT !== "" && !(NUM_RE.test(redT) && +redT > 0 && +redT < 100)) return { err: "Coil " + (i + 1) + ": reduction must be a % between 0 and 100, or blank." };
       o.shape = c.shape === "shape" ? "shape" : "round";
@@ -915,7 +927,7 @@ details.rp-cols>summary span{color:var(--fg-dim)}
       if (!c.orig) ch.push("Added coil " + (i + 1) + ": " + n1(o.weight) + " lbs" + (o.machine ? " on " + o.machine : ""));
       else {
         if (oldW !== o.weight && !(oldW == null && o.weight == null)) ch.push("Coil " + (i + 1) + " weight: " + n1(oldW) + " \u2192 " + n1(o.weight) + " lbs");
-        [["machine", "machine"], ["part", "part #"], ["finish", "finish size"], ["note", "note"]].forEach(function (f) {
+        [["machine", "machine"], ["customer_code", "customer code"], ["packaging", "packaging"], ["packaging_other", "packaging (other)"], ["finish", "finish size"], ["note", "note"]].forEach(function (f) {
           if ((c.orig[f[0]] || "") !== (o[f[0]] || "")) ch.push("Coil " + (i + 1) + " " + f[1] + ": " + (c.orig[f[0]] || "blank") + " \u2192 " + (o[f[0]] || "blank"));
         });
         if (oldShape !== o.shape) ch.push("Coil " + (i + 1) + " draw type: " + (oldShape === "shape" ? "Shape" : "Round") + " \u2192 " + (o.shape === "shape" ? "Shape" : "Round"));

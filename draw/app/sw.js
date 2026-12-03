@@ -1,7 +1,7 @@
 /* Draw Rate Tracker phone app - service worker.
    Cache-first, versioned. The version is a hash of the app files, so any change
    to them makes a new cache and the old one is deleted on activate. */
-var CACHE = "draw-rate-app-draw-20261130-v27";
+var CACHE = "draw-rate-app-draw-20261203-v28";
 var ASSETS = [
   "./",
   "./index.html",

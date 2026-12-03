@@ -35,6 +35,15 @@
   function drawList(s) { return String(s || "").split(",").filter(Boolean); }
   // part numbers are typed many ways: the key ignores case and extra spaces
   function partKey(s) { return String(s || "").trim().replace(/\s+/g, " ").toLowerCase(); }
+  /* packaging (how a coil left the draw) and customer code, as the tracker's job setup sends them. "Other" carries its typed text, so
+     "Other: pallet" is its own value. Rows sent before these existed have neither: they show as "(not written)". */
+  var PACKS = ["Furnace work", "Full coil, 4 steel bands", "Full coil, nylon", "Full coil, off carrier", "1/2 cut, nylon", "1/2 cut, 4 steel bands",
+    "Cut in thirds, 4 steel bands", "No banding", "Mac Fogg", "Mac Fogg + a belly", "Other"];
+  function packLabel(c) {
+    var p = String(c.packaging || "").trim().replace(/\s+/g, " "), o = String(c.packaging_other || "").trim().replace(/\s+/g, " ");
+    return p === "Other" && o ? "Other: " + o : p;
+  }
+  function custLabel(c) { return String(c.customer_code || "").trim().replace(/\s+/g, "").toUpperCase(); }
   function tagList(s) { var o = []; String(s || "").split(",").forEach(function (t) { t = t.trim(); if (t && o.indexOf(t) < 0) o.push(t); }); return o; }
   var NO_TAG = "No condition";
   /* under-goal reasons: the structured field (logs.under_reasons, JSON list) when the log has it, else the operator's
@@ -75,8 +84,8 @@
       var raw = cs.length ? cs.map(function (c) {
         return { draw: c.draw !== null && c.draw !== undefined && c.draw !== "" ? String(c.draw) : "", grade: String(c.grade || "").trim(),
           finish: String(c.finish || "").trim(), w: Math.max(num(c.weight) || 0, 0), coils: coilCount(c),
-          part: String(c.part || "").trim().replace(/\s+/g, " "), tags: tagList(c.tags) };
-      }) : [{ draw: "", grade: "", finish: "", w: 0, coils: 0, part: "", tags: [] }];
+          pack: packLabel(c), cust: custLabel(c), tags: tagList(c.tags) };
+      }) : [{ draw: "", grade: "", finish: "", w: 0, coils: 0, pack: "", cust: "", tags: [] }];
       var wsum = raw.reduce(function (a, r) { return a + r.w; }, 0);
       raw.forEach(function (r) { r.share = wsum > 0 ? r.w / wsum : 1 / raw.length; });
       var total = num(l.total_lbs); if (total === null && wsum > 0) total = wsum;
@@ -95,7 +104,7 @@
       raw.forEach(function (r) {
         var targets = r.draw ? [r.draw] : (D.length ? D : [""]), k = targets.length;
         targets.forEach(function (d) {
-          parts.push(Object.assign({}, base, { draw: d, grade: (window.Fields && Fields.grade ? Fields.grade(r.grade) : String(r.grade || "").toUpperCase().trim()), finish: r.finish, part: r.part, partKey: partKey(r.part), tags: r.tags,
+          parts.push(Object.assign({}, base, { draw: d, grade: (window.Fields && Fields.grade ? Fields.grade(r.grade) : String(r.grade || "").toUpperCase().trim()), finish: r.finish, pack: r.pack, cust: r.cust, tags: r.tags,
             lbs: total === null ? null : total * r.share / k, coils: r.coils / k, hours: hours === null ? null : hours * r.share / k,
             dt: r.dt / k, short: short * r.share / k, rated: total !== null && hours !== null }));
         });
@@ -104,7 +113,7 @@
     return parts;
   }
 
-  function emptyF() { return { from: "", to: "", ops: [], draws: [], shifts: [], grades: [], finishes: [], parts: [], tags: [] }; }
+  function emptyF() { return { from: "", to: "", ops: [], draws: [], shifts: [], grades: [], finishes: [], packs: [], custs: [], tags: [] }; }
   function inSet(list, v) { return !list || !list.length || list.indexOf(v) >= 0; }
   // a row matches the condition filter when it has ANY picked condition ("No condition" = rows with none tagged)
   function tagHit(list, tags) {
@@ -116,7 +125,7 @@
     f = f || {};
     return parts.filter(function (p) {
       return (!f.from || p.date >= f.from) && (!f.to || p.date <= f.to) && inSet(f.ops, p.opKey) && inSet(f.draws, p.draw) &&
-        inSet(f.shifts, p.shift) && inSet(f.grades, p.grade) && inSet(f.finishes, p.finish) && inSet(f.parts, p.partKey || "") && tagHit(f.tags, p.tags);
+        inSet(f.shifts, p.shift) && inSet(f.grades, p.grade) && inSet(f.finishes, p.finish) && inSet(f.packs, p.pack || "") && inSet(f.custs, p.cust || "") && tagHit(f.tags, p.tags);
     });
   }
   function agg(parts) {
@@ -135,17 +144,17 @@
   var KEYS = {
     day: function (p) { return p.date; }, week: function (p) { return weekKey(p.date); }, operator: function (p) { return p.opKey; },
     draw: function (p) { return p.draw; }, grade: function (p) { return p.grade; }, finish: function (p) { return p.finish; }, shift: function (p) { return p.shift; },
-    part: function (p) { return p.partKey || ""; },
+    packaging: function (p) { return p.pack || ""; }, customer: function (p) { return p.cust || ""; },
     tag: function (p) { return p.tags && p.tags.length ? p.tags : [NO_TAG]; },    // a row with 2 conditions lands in both groups
     reason: function (p) { return p.reasons && p.reasons.length ? p.reasons : [R_NONE]; }   // a shift with 2 reasons lands in both
   };
   function groupBy(parts, by) {
     var fn = KEYS[by], m = {}, order = [];
     parts.forEach(function (p) { var ks = fn(p); (Array.isArray(ks) ? ks : [ks]).forEach(function (k) { if (!m[k]) { m[k] = []; order.push(k); } m[k].push(p); }); });
-    return order.map(function (k) { var r = agg(m[k]); r.key = k; if (by === "operator") r.op = m[k][m[k].length - 1].op; if (by === "part") r.part = m[k][m[k].length - 1].part; return r; });
+    return order.map(function (k) { var r = agg(m[k]); r.key = k; if (by === "operator") r.op = m[k][m[k].length - 1].op; return r; });
   }
 
-  /* ---- throughput factors: lb/hr by finish size, condition and part, against the machine's own baseline ---- */
+  /* ---- throughput factors: lb/hr by finish size, condition, packaging and customer code, against the machine's own baseline ---- */
   var THIN = 3;   // fewer shifts than this = thin data, flagged
   function factorRow(ps, base) {
     var a = agg(ps); a.pct = a.lbhr !== null && base && base.lbhr ? a.lbhr / base.lbhr * 100 : null;
@@ -174,10 +183,12 @@
       return { tag: t, with: factorRow(w, base), without: factorRow(wo, base) };
     });
     var none = factorRow(parts.filter(function (p) { return !(p.tags && p.tags.length); }), base);
-    var pt = groupBy(parts.filter(function (p) { return p.partKey; }), "part").map(function (r) {
-      var ps = parts.filter(function (p) { return p.partKey === r.key; }), x = factorRow(ps, base); x.key = r.key; x.label = r.part || r.key; return x;
-    }).sort(function (a, b) { return (b.lbs || 0) - (a.lbs || 0); });
-    return { base: base, sizes: sizes, conds: conds, none: none, parts: pt, tagged: parts.some(function (p) { return p.tags && p.tags.length; }) };
+    var byField = function (field) {
+      return groupBy(parts.filter(function (p) { return p[field]; }), field === "pack" ? "packaging" : "customer").map(function (r) {
+        var x = factorRow(parts.filter(function (p) { return p[field] === r.key; }), base); x.key = r.key; x.label = r.key; return x;
+      }).sort(function (a, b) { return (b.lbs || 0) - (a.lbs || 0); });
+    };
+    return { base: base, sizes: sizes, conds: conds, none: none, packs: byField("pack"), custs: byField("cust"), tagged: parts.some(function (p) { return p.tags && p.tags.length; }) };
   }
   // one point per shift (log) in the parts
   function shiftPoints(parts) {
@@ -216,14 +227,14 @@
   }
   var engine = { crewName: crewName, opKey: opKey, shiftKind: shiftKind, coilCount: coilCount, buildParts: buildParts, filterParts: filterParts, agg: agg, groupBy: groupBy,
     shiftPoints: shiftPoints, fitLine: fitLine, progressStats: progressStats, bucketSeries: bucketSeries, weekKey: weekKey, dayNum: dayNum, ymd: ymd,
-    parseYmd: parseYmd, emptyF: emptyF, csvCell: csvCell, underReasons: underReasons, reasonKeys: reasonKeys, WHY: WHY, partKey: partKey, tagList: tagList, sizeNum: sizeNum, sizeKey: sizeKey, factors: factors, THIN: THIN, NO_TAG: NO_TAG };
+    parseYmd: parseYmd, emptyF: emptyF, csvCell: csvCell, underReasons: underReasons, reasonKeys: reasonKeys, WHY: WHY, partKey: partKey, PACKS: PACKS, packLabel: packLabel, custLabel: custLabel, tagList: tagList, sizeNum: sizeNum, sizeKey: sizeKey, factors: factors, THIN: THIN, NO_TAG: NO_TAG };
   if (typeof module !== "undefined" && module.exports) { module.exports = engine; return; }
 
   /* ================= UI ================= */
   var C, data = null, parts = [], opts = null, host = null, rerender = null;
   var LS = "analyzeSetupV1", PAL = ["#39ff6a", "#ffc23d", "#4dd0ff", "#ff6bd6", "#ff5f56", "#eaffea", "#b48cff", "#ff9a3d"];
   var METRICS = { lbs: "Total lbs", coils: "Coils", hours: "Hours", lbhr: "Lbs/hr", shifts: "Shifts", dt: "Downtime hr", short: "Lbs short" };
-  var BYS = { day: "Day", week: "Week", operator: "Operator", draw: "Draw", grade: "Grade", finish: "Finish size", part: "Part #", tag: "Condition", shift: "Shift", reason: "Under-goal reason" };
+  var BYS = { day: "Day", week: "Week", operator: "Operator", draw: "Draw", grade: "Grade", finish: "Finish size", packaging: "Packaging", customer: "Customer code", tag: "Condition", shift: "Shift", reason: "Under-goal reason" };
   var S = { sub: "compare", unit: "day", metric: "lbs", series: [], seq: 0,
     group: { f: emptyF(), by: "operator", metric: "lbhr", sort: { col: "", dir: -1 } },
     prog: { op: "", from: "", to: "", cmp: "off", op2: "", from2: "", to2: "" },
@@ -237,7 +248,7 @@
     if (v === null || v === undefined || isNaN(v)) return "\u2013";
     if (m === "lbhr") return C.n0(v);
     if (m === "hours" || m === "dt") return C.n1(v);
-    if (m === "coils") return Math.abs(v - Math.round(v)) < 0.05 ? C.n0(v) : C.n1(v);
+    if (m === "coils") return Math.abs(v - Math.round(v)) < 0.05 ? C.n0(v) : Math.abs(v - Math.round(v * 10) / 10) > 0.02 ? (Math.round(v * 100) / 100).toFixed(2) : C.n1(v);   // thirds show as 2.33, halves as 2.5
     return C.n0(v);
   }
   function short(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + "\u2026" : s; }
@@ -246,7 +257,6 @@
   function keyLabel(by, r) {
     if (by === "day") return C.day(r.key); if (by === "week") return "Wk of " + C.day(r.key);
     if (by === "operator") return r.op || r.key; if (by === "draw") return r.key ? "Draw " + r.key : "No Draw";
-    if (by === "part") return r.part || r.key || "(not written)";
     return r.key || "(not written)";
   }
   function color(i) { if (i < PAL.length) return PAL[i]; var h = (i * 137) % 360; return "hsl(" + h + ",90%,62%)"; }
@@ -297,14 +307,15 @@
 
   /* ---- options from the data ---- */
   function buildOpts() {
-    var ops = {}, grades = {}, fins = {}, pts = {}, tags = {};
-    parts.forEach(function (p) { ops[p.opKey] = p.op; if (p.grade) grades[p.grade] = 1; if (p.finish) fins[p.finish] = 1; if (p.partKey) pts[p.partKey] = p.part; (p.tags || []).forEach(function (t) { tags[t] = 1; }); });
+    var ops = {}, grades = {}, fins = {}, pks = {}, cus = {}, tags = {};
+    parts.forEach(function (p) { ops[p.opKey] = p.op; if (p.grade) grades[p.grade] = 1; if (p.finish) fins[p.finish] = 1; if (p.pack) pks[p.pack] = 1; if (p.cust) cus[p.cust] = 1; (p.tags || []).forEach(function (t) { tags[t] = 1; }); });
     var known = ["Grease", "Shape change", "Stainless", "Other"], tagNames = known.filter(function (t) { return tags[t]; }).concat(Object.keys(tags).filter(function (t) { return known.indexOf(t) < 0; }).sort());
     var srt = function (o) { return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, "en", { numeric: true }); }); };
     opts = { ops: srt(ops).map(function (k) { return { v: k, t: ops[k] }; }), grades: srt(grades).map(function (g) { return { v: g, t: g }; }),
       finishes: srt(fins).map(function (g) { return { v: g, t: g }; }), draws: "123456789".split("").map(function (d) { return { v: d, t: d }; }),
       shifts: ["Day", "Night", "Not given"].map(function (s) { return { v: s, t: s }; }),
-      parts: srt(pts).map(function (k) { return { v: k, t: pts[k] }; }),
+      packs: PACKS.filter(function (k) { return pks[k]; }).concat(srt(pks).filter(function (k) { return PACKS.indexOf(k) < 0; })).map(function (k) { return { v: k, t: k }; }),
+      custs: srt(cus).map(function (k) { return { v: k, t: k }; }),
       tags: tagNames.length ? tagNames.concat([NO_TAG]).map(function (t) { return { v: t, t: t }; }) : [] };
   }
 
@@ -313,7 +324,7 @@
     var p = [];
     if (f.from || f.to) p.push((f.from ? md(f.from) : "start") + "\u2013" + (f.to ? md(f.to) : "now"));
     var nm = function (list, all, pre) { if (!list.length) return; p.push(list.length > 2 ? list.length + " " + pre : list.map(function (v) { var o = all.filter(function (x) { return x.v === v; })[0]; return (pre === "draws" ? "D" : "") + (o ? o.t : v); }).join(", ")); };
-    nm(f.ops, opts.ops, "operators"); nm(f.draws, opts.draws, "draws"); nm(f.grades, opts.grades, "grades"); nm(f.finishes, opts.finishes, "sizes"); nm(f.parts, opts.parts, "parts"); nm(f.tags, opts.tags, "conditions"); nm(f.shifts, opts.shifts, "shifts");
+    nm(f.ops, opts.ops, "operators"); nm(f.draws, opts.draws, "draws"); nm(f.grades, opts.grades, "grades"); nm(f.finishes, opts.finishes, "sizes"); nm(f.packs, opts.packs, "packaging"); nm(f.custs, opts.custs, "customers"); nm(f.tags, opts.tags, "conditions"); nm(f.shifts, opts.shifts, "shifts");
     return p.length ? p.join(" \u00b7 ") : "everything";
   }
   function chipRow(pfx, key, label, list, sel, prefix) {
@@ -328,7 +339,7 @@
       '<div class="field"><label class="lbl" for="' + pfx + 'to">To</label><input class="in" type="date" data-fd="to" id="' + pfx + 'to" value="' + esc(f.to) + '"></div></div>' +
       chipRow(pfx, "ops", "Operators", opts.ops, f.ops) + chipRow(pfx, "draws", "Machines (Draw)", opts.draws, f.draws, "D") +
       chipRow(pfx, "grades", "Grades", opts.grades, f.grades) + chipRow(pfx, "finishes", "Finish sizes", opts.finishes, f.finishes) +
-      chipRow(pfx, "parts", "Part #", opts.parts, f.parts) + chipRow(pfx, "tags", "Run conditions", opts.tags, f.tags) +
+      chipRow(pfx, "packs", "Packaging", opts.packs, f.packs) + chipRow(pfx, "custs", "Customer code", opts.custs, f.custs) + chipRow(pfx, "tags", "Run conditions", opts.tags, f.tags) +
       chipRow(pfx, "shifts", "Shift", opts.shifts, f.shifts);
   }
   function wireEditor(box, f, onChange) {
@@ -628,7 +639,7 @@
     }).join("");
   }
 
-  /* ---- THROUGHPUT FACTORS: what finish size, run conditions and part do to a machine's lb/hr ---- */
+  /* ---- THROUGHPUT FACTORS: what finish size, run conditions, packaging and customer code do to a machine's lb/hr ---- */
   function pctTxt(v) { return v === null || v === undefined ? "\u2013" : Math.round(v) + "%"; }
   function thinTag(r) { return r.thin ? ' <span class="thin" title="Fewer than ' + THIN + ' shifts: don\u2019t lean on this yet">THIN</span>' : ""; }
   function facTable(head, rows, cells) {
@@ -668,7 +679,8 @@
     h += '<h3>By run condition</h3>' + (R.tagged ? facTable(head, [].concat.apply([], R.conds.map(function (c) {
       return [facCells("With " + esc(c.tag), c.with), facCells('<span class="muted">Without ' + esc(c.tag) + '</span>', c.without, "sub")];
     })).concat([facCells("No condition tagged", R.none, "tot")]), "") : '<p class="muted">No run conditions tagged on ' + esc(mname) + ' yet. Operators tag Grease, Shape change, Stainless or Other per coil in the tracker.</p>');
-    h += '<h3>By part #</h3>' + (R.parts.length ? facTable(head, R.parts.map(function (r) { return facCells(esc(r.label), r); }), "") : '<p class="muted">No part numbers on ' + esc(mname) + ' yet. Operators add them per coil in the tracker.</p>');
+    h += '<h3>By packaging</h3>' + (R.packs.length ? facTable(head, R.packs.map(function (r) { return facCells(esc(r.label), r); }), "") : '<p class="muted">No packaging on ' + esc(mname) + ' yet. Operators pick it on the job setup in the tracker.</p>');
+    h += '<h3>By customer code</h3>' + (R.custs.length ? facTable(head, R.custs.map(function (r) { return facCells(esc(r.label), r); }), "") : '<p class="muted">No customer codes on ' + esc(mname) + ' yet. Operators type them on the job setup in the tracker.</p>');
     h += '<div class="toolbar"><button type="button" id="fcsv">EXPORT FACTORS</button></div>';
     box.innerHTML = h;
     $("ffbox").addEventListener("toggle", function () { open.ff = $("ffbox").open; });
@@ -683,7 +695,8 @@
       R.sizes.forEach(function (r) { row("finish size", r.label, r); });
       R.conds.forEach(function (c) { row("with condition", c.tag, c.with); row("without condition", c.tag, c.without); });
       if (R.tagged) row("no condition tagged", "", R.none);
-      R.parts.forEach(function (r) { row("part", r.label, r); });
+      R.packs.forEach(function (r) { row("packaging", r.label, r); });
+      R.custs.forEach(function (r) { row("customer code", r.label, r); });
       var blob = new Blob(["\uFEFF" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), name = "throughput-factors-" + (all ? "all" : "draw" + F.draw) + "-" + ymd(new Date()) + ".csv";
       var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); C.toast("CSV saved: " + name);
