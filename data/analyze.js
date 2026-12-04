@@ -155,10 +155,10 @@
   }
 
   /* ---- throughput factors: lb/hr by finish size, condition, packaging and customer code, against the machine's own baseline ---- */
-  var THIN = 3;   // fewer shifts than this = thin data, flagged
+  var THIN = 16;   // fewer run hours than this = thin data, flagged (hours, not a shift count: shifts are not a unit)
   function factorRow(ps, base) {
     var a = agg(ps); a.pct = a.lbhr !== null && base && base.lbhr ? a.lbhr / base.lbhr * 100 : null;
-    a.hr10k = a.lbhr ? 10000 / a.lbhr : null; a.thin = a.shifts < THIN; return a;
+    a.hr10k = a.lbhr ? 10000 / a.lbhr : null; a.thin = a.hours > 0 && a.hours < THIN; return a;
   }
   // step: 0 = exact size; else bucket width in inches (0.025, 0.05, 0.1)
   function sizeKey(p, step) {
@@ -593,7 +593,7 @@
       '<span class="lbl">Compare</span><div class="seg" id="pcmp">' + [["off", "OFF"], ["op", "2ND OPERATOR"], ["period", "2ND PERIOD"]].map(function (c) { return '<button type="button" data-c="' + c[0] + '" class="' + (P.cmp === c[0] ? "on" : "") + '">' + c[1] + '</button>'; }).join("") + '</div>';
     if (P.cmp === "op") h += '<div class="field" style="margin-top:10px"><label class="lbl" for="pop2">Second operator</label>' + sel("pop2", P.op2 || (opts.ops[1] || opts.ops[0] || {}).v) + '</div>';
     if (P.cmp === "period") h += '<div class="row2" style="margin-top:10px"><div class="field"><label class="lbl" for="pfrom2">2nd period from</label><input class="in" type="date" id="pfrom2" value="' + esc(P.from2) + '"></div><div class="field"><label class="lbl" for="pto2">2nd period to</label><input class="in" type="date" id="pto2" value="' + esc(P.to2) + '"></div></div>';
-    h += '</div><div class="panel"><div class="seghdr"><span class="lbl" style="margin:0">Lbs/hr per shift</span>' + info("Each dot is one shift: its total lbs \u00f7 its hours. The dashed line is the trend (best straight fit). The dotted white line is the goal lbs/hr written on each log. Average = all lbs \u00f7 all hours. Change = how much the trend line rose or fell from the first shift to the last, so one great or bad night doesn't swing it. In 2nd period mode both periods are lined up from their first day.") +
+    h += '</div><div class="panel"><div class="seghdr"><span class="lbl" style="margin:0">Each log\u2019s lb/hr</span>' + info("Each dot is one log: its total lbs \u00f7 its own run hours (logs with no hours are left out). The dashed line is the trend (best straight fit). The dotted white line is the goal lbs/hr written on each log. Average = all lbs \u00f7 all hours. Change = how much the trend line rose or fell from the first log to the last, so one great or bad night doesn't swing it. In 2nd period mode both periods are lined up from their first day.") +
       '</div><div id="pchart" class="chartbox"></div><div class="legend" id="plegend"></div></div><div id="pstats"></div>';
     box.innerHTML = h;
     var ch = function (k, id) { $(id).onchange = function () { P[k] = this.value; render(); }; };
@@ -641,7 +641,7 @@
 
   /* ---- THROUGHPUT FACTORS: what finish size, run conditions, packaging and customer code do to a machine's lb/hr ---- */
   function pctTxt(v) { return v === null || v === undefined ? "\u2013" : Math.round(v) + "%"; }
-  function thinTag(r) { return r.thin ? ' <span class="thin" title="Fewer than ' + THIN + ' shifts: don\u2019t lean on this yet">THIN</span>' : ""; }
+  function thinTag(r) { return r.thin ? ' <span class="thin" title="Fewer than ' + THIN + ' run hours: don\u2019t lean on this yet">THIN</span>' : ""; }
   function facTable(head, rows, cells) {
     return '<div class="tblwrap"><table class="tbl fac"><thead><tr>' + head.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join("") + '</tr></thead><tbody>' +
       (rows.length ? rows.join("") : '<tr><td colspan="' + head.length + '" class="muted">' + esc(cells) + '</td></tr>') + '</tbody></table></div>';
@@ -662,11 +662,11 @@
     var h = '<details class="filters panel"' + (open.ff ? " open" : "") + ' id="ffbox"><summary>FILTERS <span>' + esc(fSummary(F.f)) + '</span></summary><div style="margin-top:10px" id="ffed">' + fEditor("f", F.f) + '</div></details>' +
       '<div class="panel"><div class="seghdr"><span class="lbl" style="margin:0">Machine</span>' + info("Baseline = this machine\u2019s own lbs/hr over everything in the filters. Every other number is the lbs/hr of just the matching card rows, shown as a % of that baseline. " +
       "Hours are split across a shift\u2019s rows by weight share (the same way as Compare and Group By), so a size or condition that ran half the shift\u2019s pounds gets half its hours. " +
-      "Hr per 10k lbs = how long 10,000 lbs takes at that rate, for scheduling. THIN means fewer than " + THIN + " shifts: treat it as a hint, not a number to plan on. " +
+      "Hr per 10k lbs = how long 10,000 lbs takes at that rate, for scheduling. THIN means fewer than " + THIN + " run hours: treat it as a hint, not a number to plan on. " +
       "Conditions come from the tracker\u2019s per-coil tags (Grease, Shape change, Stainless, Other); paper logs don\u2019t have them.") + '</div>' +
       '<div class="seg" id="fdraw">' + (dl.length ? dl.map(function (d) { return '<button type="button" data-d="' + d + '" class="' + (F.draw === d ? "on" : "") + '">DRAW ' + d + '</button>'; }).join("") : "") +
       '<button type="button" data-d="*" class="' + (all ? "on" : "") + '">ALL</button></div>' +
-      '<div class="stats"><div class="stat"><i>Baseline \u00b7 ' + esc(mname) + '</i><b>' + fmt("lbhr", B.lbhr) + '</b><small>lbs/hr \u00b7 ' + B.shifts + ' shift' + (B.shifts === 1 ? "" : "s") + ' \u00b7 ' + fmt("lbs", B.lbs) + ' lbs \u00b7 ' + fmt("coils", B.coils) + ' coils</small></div></div></div>';
+      '<div class="stats"><div class="stat"><i>Baseline \u00b7 ' + esc(mname) + '</i><b>' + fmt("lbhr", B.lbhr) + '</b><small>lbs/hr \u00b7 ' + fmt("hours", B.hours) + ' run hr \u00b7 ' + B.shifts + ' log' + (B.shifts === 1 ? "" : "s") + ' \u00b7 ' + fmt("lbs", B.lbs) + ' lbs \u00b7 ' + fmt("coils", B.coils) + ' coils</small></div></div></div>';
     // headline sentences
     var lines = [];
     R.conds.forEach(function (c) { if (c.with.lbhr !== null && B.lbhr) lines.push({ t: c.tag + " runs at " + pctTxt(c.with.pct) + " of " + mname + " baseline (" + fmt("lbhr", c.with.lbhr) + " vs " + fmt("lbhr", B.lbhr) + " lbs/hr)", r: c.with }); });
@@ -702,8 +702,8 @@
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); C.toast("CSV saved: " + name);
     };
     rerender = function () { barChart($("fchart"), R.sizes.filter(function (r) { return r.lbhr !== null; }).map(function (r) { return { label: r.label, v: r.lbhr, color: r.thin ? "#7a6a2e" : "#39ff6a",
-      ids: r.ids, tip: "Finish size " + r.label + " on " + mname + "\n" + C.n0(r.lbhr) + " lb/hr \u00b7 " + pctTxt(r.pct) + " of baseline \u00b7 " + r.shifts + " shift" + (r.shifts === 1 ? "" : "s") + (r.thin ? " (THIN)" : ""),
-      why: "Lbs/hr of just the coil rows that finished at this size. Baseline is " + mname + "\u2019s own " + C.n0(B.lbhr) + " lb/hr over everything in the filters." + (r.hr10k ? " 10,000 lbs at this rate takes about " + C.n1(r.hr10k) + " hr." : "") + (r.thin ? " The gold bar means fewer than " + THIN + " shifts: treat it as a hint, not a number to plan on." : "") }; }), "lbhr"); };
+      ids: r.ids, tip: "Finish size " + r.label + " on " + mname + "\n" + C.n0(r.lbhr) + " lb/hr \u00b7 " + pctTxt(r.pct) + " of baseline \u00b7 " + fmt("hours", r.hours) + " run hr \u00b7 " + r.shifts + " log" + (r.shifts === 1 ? "" : "s") + (r.thin ? " (THIN)" : ""),
+      why: "Lbs/hr of just the coil rows that finished at this size. Baseline is " + mname + "\u2019s own " + C.n0(B.lbhr) + " lb/hr over everything in the filters." + (r.hr10k ? " 10,000 lbs at this rate takes about " + C.n1(r.hr10k) + " hr." : "") + (r.thin ? " The gold bar means fewer than " + THIN + " run hours: treat it as a hint, not a number to plan on." : "") }; }), "lbhr"); };
     rerender();
   }
 

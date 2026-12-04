@@ -101,13 +101,13 @@
     function pg(v) { return v === null || v === undefined ? '<span class="ng">no goal</span>' : pct(v); }
     var ms = M.machines.filter(function (m) { return /^[1-9]$/.test(m.key); });
     if (ms.length) {
-      h += '<h3 class="ovh">BY DRAW</h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Draw</th><th>Lbs</th><th>Coils</th><th>Lb/hr</th><th>Shifts</th><th>% goal</th></tr></thead><tbody>' +
-        ms.map(function (m) { return '<tr' + R.lg(m) + '><td>' + esc(m.label) + '</td><td>' + C.n0(m.lbs) + '</td><td>' + R.fc(m.coils) + '</td><td>' + C.n0(m.lbhr) + '</td><td>' + m.shifts + '</td><td>' + pg(m.pct) + '</td></tr>'; }).join("") +
-        '</tbody></table></div><div class="snote">Lb/hr is per machine: when one person runs two Draws together, each shows its own share. % goal only counts shifts that have a goal rate.</div>';
+      h += '<h3 class="ovh">BY DRAW</h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Draw</th><th>Lbs</th><th>Coils</th><th>Run hrs</th><th>Lb/hr</th><th>Shifts</th><th>% goal</th></tr></thead><tbody>' +
+        ms.map(function (m) { return '<tr' + R.lg(m) + '><td>' + esc(m.label) + '</td><td>' + C.n0(m.lbs) + '</td><td>' + R.fc(m.coils) + '</td><td>' + C.n1(m.hrs) + '</td><td>' + C.n0(m.lbhr) + '</td><td>' + m.shifts + '</td><td>' + pg(m.pct) + '</td></tr>'; }).join("") +
+        '</tbody></table></div><div class="snote">Lb/hr is per machine: when one person runs two Draws together, each shows its own share. Run hours are the hours left after breaks and downtime. % goal only counts shifts that have a goal rate.</div>';
     }
     if (M.ops.length) {
-      h += '<h3 class="ovh">BY OPERATOR</h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Operator</th><th>Lbs</th><th>Coils</th><th>Lb/hr</th><th>Shifts</th><th>% goal</th></tr></thead><tbody>' +
-        M.ops.map(function (o) { return '<tr' + R.lg(o) + '><td>' + esc(o.name) + '</td><td>' + C.n0(o.lbs) + '</td><td>' + R.fc(o.coils) + '</td><td>' + C.n0(o.lbhr) + '</td><td>' + o.shifts + '</td><td>' + pg(o.pct) + '</td></tr>'; }).join("") +
+      h += '<h3 class="ovh">BY OPERATOR</h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Operator</th><th>Lbs</th><th>Coils</th><th>Run hrs</th><th>Lb/hr</th><th>Shifts</th><th>% goal</th></tr></thead><tbody>' +
+        M.ops.map(function (o) { return '<tr' + R.lg(o) + '><td>' + esc(o.name) + '</td><td>' + C.n0(o.lbs) + '</td><td>' + R.fc(o.coils) + '</td><td>' + C.n1(o.hrs) + '</td><td>' + C.n0(o.lbhr) + '</td><td>' + o.shifts + '</td><td>' + pg(o.pct) + '</td></tr>'; }).join("") +
         '</tbody></table></div>';
     }
 
@@ -156,13 +156,14 @@
       mt.forEach(function (l) { h += card(l, { why: String(l.maintenance).trim() }); });
     }
 
-    // daily output: lbs with coils and shifts for each day
+    // daily output: lbs with coils and run hours for each day (shift count stays in the tooltip as a log count, not a unit)
     if (M.daily.length) {
       var dm = Math.max.apply(null, M.daily.map(function (d) { return d.lbs; }));
       h += '<h3 class="ovh">DAILY OUTPUT</h3><div class="panel">' + M.daily.map(function (d) {
-        var otip = C.day(d.key, true) + "\n" + C.n0(d.lbs) + " lb \u00b7 " + R.fc(d.coils) + " coil" + (d.coils === 1 ? "" : "s") + " \u00b7 " + d.shifts + " shift" + (d.shifts === 1 ? "" : "s") + (d.pct !== null && d.pct !== undefined ? " \u00b7 " + pct(d.pct) + " of goal" : ""),
-          owhy = "Total pounds from every shift dated that day. " + (d.lbhr ? "Lb/hr that day was " + C.n0(d.lbhr) + " (lbs \u00f7 run hours). " : "") + "The bar is sized against the biggest day in the period.";
-        return '<div class="ovbar"' + R.lg(d) + ' data-tip="' + esc(otip) + '" data-why="' + esc(owhy) + '"><div class="ovbl wrap"><span>' + esc(C.day(d.key, true)) + ' \u00b7 ' + d.shifts + '\u00a0shift' + (d.shifts === 1 ? "" : "s") + '</span><b>' + C.n0(d.lbs) + ' lb \u00b7 ' + R.fc(d.coils) + '\u00a0coil' + (d.coils === 1 ? "" : "s") + '</b></div><div class="meter"><span style="width:' + Math.max(2, d.lbs / dm * 100).toFixed(1) + '%"></span></div></div>';
+        var hr = d.hrs > 0 ? C.n1(d.hrs) + " run hr" : "no hours",
+          otip = C.day(d.key, true) + "\n" + C.n0(d.lbs) + " lb \u00b7 " + R.fc(d.coils) + " coil" + (d.coils === 1 ? "" : "s") + " \u00b7 " + hr + " \u00b7 " + d.shifts + " log" + (d.shifts === 1 ? "" : "s") + (d.pct !== null && d.pct !== undefined ? " \u00b7 " + pct(d.pct) + " of goal" : ""),
+          owhy = "Total pounds from every log dated that day. " + (d.lbhr ? "Lb/hr that day was " + C.n0(d.lbhr) + " (lbs \u00f7 run hours). " : "Logs with no hours are left out of lb/hr. ") + "The bar is sized against the biggest day in the period.";
+        return '<div class="ovbar"' + R.lg(d) + ' data-tip="' + esc(otip) + '" data-why="' + esc(owhy) + '"><div class="ovbl wrap"><span>' + esc(C.day(d.key, true)) + ' \u00b7 ' + hr + '</span><b>' + C.n0(d.lbs) + ' lb \u00b7 ' + R.fc(d.coils) + '\u00a0coil' + (d.coils === 1 ? "" : "s") + '</b></div><div class="meter"><span style="width:' + Math.max(2, d.lbs / dm * 100).toFixed(1) + '%"></span></div></div>';
       }).join("") + '</div>';
     }
 

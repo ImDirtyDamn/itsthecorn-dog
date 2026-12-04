@@ -56,9 +56,9 @@
   function add(keys, title, body) { keys.split("|").forEach(function (k) { T[k] = [title, body]; }); }
 
   add("output|total lbs|lbs|output (lbs)|total output (lbs)", "Output (lbs)",
-    "Pounds produced: each log\u2019s total lbs added up for the period or group. The small line under the number is output per shift. If COMPARE is switched on, the box under the tiles sets this period against the earlier one you chose.");
+    "Pounds produced: each log\u2019s total lbs added up for the period or group. The small line under the number is coils and run hours (a shift is not a unit: hours come from each log\u2019s actual start and end). If COMPARE is switched on, the box under the tiles sets this period against the earlier one you chose.");
   add("avg lb/hr|lb/hr|lbs/hr|average lbs/hr|average", "Pounds per run hour",
-    "All lbs \u00f7 all run hours, counting only shifts that logged hours. It is total over total, not an average of each shift\u2019s rate. " + RUNHRS);
+    "All lbs \u00f7 all run hours, counting only logs that have hours. Logs with no hours are left out of this rate, and the tile says how many were left out. It is total over total, not an average of each log\u2019s rate. " + RUNHRS);
   add("% of goal|% goal|% of goal (rated shifts)", "% of goal",
     "Pounds made \u00f7 goal pounds, counting only shifts that have a goal. 100% or more is on goal. By Draw it only counts the Draws that had a goal rate on that log.");
   add("% of base", "% of baseline", "This row\u2019s lbs/hr as a percent of the machine\u2019s own baseline lbs/hr over everything in the filters. Over 100% runs faster than usual.");
@@ -67,7 +67,7 @@
   add("coils drawn|coils|coils drawn (a half counts as 1/2)", "Coils",
     "Coils drawn. A coil cut in half counts as 1/2 and one cut in thirds as 1/3, so three thirds show as 1 coil and a part shows as 2.5 or 2.33.");
   add("shifts|shifts logged", "Shifts",
-    "Number of shift logs counted. If a shift was sent twice (tracker and scanned sheet) both copies count until one is deleted in LOGS; HOME flags those as possible duplicates.");
+    "Number of shift logs counted, not a unit of output (shifts can be 8, 10, 12 hours or more). The line under the number is the run hours those logs add up to. If a shift was sent twice (tracker and scanned sheet) both copies count until one is deleted in LOGS; HOME flags those as possible duplicates.");
   add("hours|run hr|run hrs|run hours", "Run hours", RUNHRS + " On a coil row the hours are the shift\u2019s, split across its rows by coil weight.");
   add("goal lb/hr|goal/hr|goal rate|goal lbs/hr", "Goal lb/hr", "The goal rate written on the log: pounds per hour the shift was aiming for.");
   add("goal|goal (lbs)|goal lbs", "Goal pounds", "The pounds a shift needed to make to hit its goal. Only shifts that have a goal are counted in % of goal.");
@@ -120,8 +120,8 @@
     "no goal": "The log has no goal rate or goal lbs, so it cannot be rated.",
     "no reason": "Missed goal with no reason picked, no day notes and no downtime logged: nothing explains the miss.",
     "notes": "The operator wrote notes about the day on this log.",
-    "thin": "Fewer than 3 shifts behind this number. Treat it as a hint, not something to plan on.",
-    "thin data": "Fewer than 3 shifts behind this number. Treat it as a hint, not something to plan on."
+    "thin": "Fewer than 16 run hours behind this number. Treat it as a hint, not something to plan on.",
+    "thin data": "Fewer than 16 run hours behind this number. Treat it as a hint, not something to plan on."
   };
 
   /* section titles */
@@ -183,8 +183,8 @@
     "shifts under goal": "Every shift that missed its goal, with % of goal, the reason and the day notes.",
     "maintenance notes and job tips": "Maintenance notes from the logs and job tips added in the period.",
     "all flags": "Every flag found, not just the top few.",
-    "change vs previous period": "Only shown when COMPARE is on. This period against the period you chose to compare with. If their shift counts differ a lot the totals are not compared and per-shift numbers are shown.",
-    "daily output table": "Output, shifts, coils, goal and downtime for each day.",
+    "change vs previous period": "Only shown when COMPARE is on. This period against the period you chose to compare with. If their run hours differ by more than 25% the totals are not compared and lbs/hr is the rate to use.",
+    "daily output table": "Output, logs, coils, run hours, goal and downtime for each day.",
     "downtime by reason": "Downtime hours grouped by the reason written.",
     "downtime by draw": "Downtime hours for each Draw.",
     "downtime by operator": "Downtime hours for each operator.",
@@ -215,7 +215,7 @@
     [/% of goal \(under 90%\)/i, "Flagged when a Draw with at least 8 run hours is under 90% of goal."],
     [/sent before the shift was done/i, "These logs were sent mid-shift, so they are not rated against goal."],
     [/possible duplicate/i, "Same day, same crew and a Draw in common: probably sent twice. Both count in the totals until one is deleted in LOGS."],
-    [/previous period has/i, "The two periods\u2019 shift counts differ by more than 25%, so totals are not compared; per-shift output is."],
+    [/run hours differ|previous period has/i, "The two periods\u2019 run hours differ by more than 25%, so totals are not compared; lbs/hr is the rate to use."],
     [/no reason written|nothing flagged/i, ""]
   ];
   var CMP = {

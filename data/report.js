@@ -165,11 +165,11 @@
   function addTo(map, k, v) { map[k] = (map[k] || 0) + v; }
   function listOf(map, sortBy) { return Object.keys(map).map(function (k) { return { label: k, v: map[k] }; }).filter(function (x) { return x.v > 0; }).sort(sortBy || function (a, b) { return b.v - a.v || (a.label < b.label ? -1 : 1); }); }
   function shopOf(logs, coils) {
-    var S = { shifts: logs.length, goalShifts: 0, rated: 0, met: 0, under: 0, unfinished: 0, noreason: 0, lbs: 0, hrs: 0, rlbs: 0, goal: 0, hlbs: 0, downMin: 0, coils: 0, coilLbs: 0, half: 0, third: 0, halfC: 0, thirdC: 0, rows: 0 };
+    var S = { shifts: logs.length, noHours: 0, goalShifts: 0, rated: 0, met: 0, under: 0, unfinished: 0, noreason: 0, lbs: 0, hrs: 0, rlbs: 0, goal: 0, hlbs: 0, downMin: 0, coils: 0, coilLbs: 0, half: 0, third: 0, halfC: 0, thirdC: 0, rows: 0 };
     logs.forEach(function (l) {
       var lbs = num(l.total_lbs), h = num(l.net_hours), g = num(l.goal_lbs);
       S.lbs += lbs; S.downMin += num(l.downtime_minutes);
-      if (h > 0) { S.hrs += h; S.hlbs += lbs; }
+      if (h > 0) { S.hrs += h; S.hlbs += lbs; } else S.noHours++;
       if (g > 0) { S.goal += g; S.rlbs += lbs; S.goalShifts++; }
       if (l.goal_met === 1 || l.goal_met === 0) { S.rated++; if (l.goal_met === 1) S.met++; else S.under++; } else if (g > 0) S.unfinished++;
       if (noReason(l)) S.noreason++;
@@ -183,7 +183,7 @@
     S.lbhr = div(S.hlbs, S.hrs); S.pct = S.goal > 0 ? S.rlbs / S.goal * 100 : null; S.underPct = S.rated ? S.under / S.rated * 100 : null;
     S.util = S.hrs + S.downMin / 60 > 0 ? S.hrs / (S.hrs + S.downMin / 60) * 100 : null; S.avgCoil = div(S.coilLbs, S.coils);
     S.splitPct = S.coils > 0 ? (S.halfC + S.thirdC) / S.coils * 100 : null;
-    S.nogoal = S.shifts - S.goalShifts; S.perShift = div(S.lbs, S.shifts);
+    S.nogoal = S.shifts - S.goalShifts;
     return S;
   }
   /* A = /analyze answer, o = { from, to, details: {log_id: /logs/:id answer}, tips: [..] or null, prev: /analyze answer or null } */
@@ -343,26 +343,30 @@
     M.cmpOn = !!o.compare;   // the comparison is opt-in: with it off nothing is compared anywhere
     M.prev = M.cmpOn && o.prev && (o.prev.logs || []).length ? shopOf(o.prev.logs, o.prev.coils || []) : null;
     M.prevRange = M.cmpOn && o.prevFrom ? { from: o.prevFrom, to: o.prevTo } : null;
-    M.uneven = !!(M.prev && M.prev.shifts && Math.abs(M.shop.shifts - M.prev.shifts) / Math.max(M.shop.shifts, M.prev.shifts) > 0.25);
-    if (M.uneven) F.push({ t: "The previous period has " + M.prev.shifts + " shifts logged and this one has " + M.shop.shifts + ", so total lbs, downtime and coils are not a fair comparison. Output per shift changed " + (M.shop.perShift >= M.prev.perShift ? "+" : "") + f1((M.shop.perShift - M.prev.perShift) / M.prev.perShift * 100) + "%." });
+    // totals are comparable only when run hours are close (within 25%). A shift is not a unit: 8-hour and 12-hour logs are not the same size.
+    var hNow = M.shop.hrs, hPrev = M.prev ? M.prev.hrs : 0;
+    M.uneven = !!(M.prev && (hNow > 0 || hPrev > 0) && Math.abs(hNow - hPrev) / Math.max(hNow, hPrev) > 0.25);
+    if (M.uneven) F.push({ t: "The previous period has " + f1(hPrev) + " run hours and this one has " + f1(hNow) + ", so total lbs, downtime and coils are not a fair comparison. " + (M.shop.lbhr !== null && M.prev.lbhr !== null ? "Lb/hr went from " + f0(M.prev.lbhr) + " to " + f0(M.shop.lbhr) + "." : "Lb/hr is the rate to compare when hours differ.") });
     return M;
   }
 
   /* ================= the summary (page 1 of the PDF and the top of HOME) ================= */
   /* Tiles, the comparison line, the top 3 flags and the top downtime reasons, in one place so the PDF and HOME say the same thing.
-     Totals are only compared with the period before when both have about the same number of shifts logged (M.uneven is false);
-     otherwise the change is per shift. Lb/hr and % of goal are rates, so they always compare. */
+     Totals are only compared with the period before when both have about the same number of run hours (M.uneven is false).
+     Lb/hr and % of goal are rates, so they always compare. A shift is never used as a unit or denominator. */
   function sg(v, f) { return (v >= 0 ? "+" : "-") + f(Math.abs(v)); }
+  function leftOut(x) { return x && x.noHours ? " \u00b7 " + x.noHours + " log" + (x.noHours === 1 ? "" : "s") + " with no hours left out of rates" : ""; }
   function summarize(M) {
     var S = M.shop, P = M.cmpOn ? M.prev : null, even = !!(P && !M.uneven), tiles = {}, cl = fc(S.coils) + " coils";
     function ch(a, b) { return b ? (a - b) / Math.abs(b) * 100 : null; }
-    var perCh = P ? ch(S.perShift, P.perShift) : null;
-    tiles.lbs = { label: "Output", value: f0(S.lbs) + " lb", sub: !P ? cl + " \u00b7 " + f0(S.perShift) + " lb per shift" : even ? cl + " \u00b7 " + sg(ch(S.lbs, P.lbs), f1) + "% vs before" : cl + " \u00b7 " + f0(S.perShift) + " lb/shift, " + sg(perCh, f1) + "% per shift", good: P ? (even ? S.lbs >= P.lbs : perCh >= 0) : null };
-    tiles.lbhr = { label: "Avg lb/hr", value: f0(S.lbhr), sub: P && P.lbhr !== null && S.lbhr !== null ? sg(S.lbhr - P.lbhr, f0) + " vs before" : "all lbs / all run hours", good: P && P.lbhr !== null && S.lbhr !== null ? S.lbhr >= P.lbhr : null };
+    var hr = S.hrs > 0 ? f1(S.hrs) + " run hr" : "no run hours";
+    var rateOk = P && P.lbhr !== null && S.lbhr !== null;
+    tiles.lbs = { label: "Output", value: f0(S.lbs) + " lb", sub: !P ? cl + " \u00b7 " + hr : even ? cl + " \u00b7 " + sg(ch(S.lbs, P.lbs), f1) + "% vs before" : cl + " \u00b7 " + hr + " \u00b7 totals not compared", good: P ? (even ? S.lbs >= P.lbs : (rateOk ? S.lbhr >= P.lbhr : null)) : null };
+    tiles.lbhr = { label: "Avg lb/hr", value: f0(S.lbhr), sub: (rateOk ? sg(S.lbhr - P.lbhr, f0) + " vs before" : "all lbs / all run hours") + leftOut(S), good: rateOk ? S.lbhr >= P.lbhr : null };
     tiles.pct = { label: "% of goal", value: S.pct !== null ? fp(S.pct) : "no goal", sub: S.goalShifts + " of " + S.shifts + " shifts rated" + (S.rated ? " (" + S.met + " met, " + S.under + " under)" : ""), good: S.pct !== null ? S.pct >= 100 : null };
     tiles.down = { label: "Downtime", value: fh(S.downMin) + " hr", sub: (S.util !== null ? fp(S.util) + " running" : "no run hours") + (even ? ", " + sg((S.downMin - P.downMin) / 60, f1) + " hr" : ""), good: even ? S.downMin <= P.downMin : null };
     tiles.coils = { label: "Coils drawn", value: fc(S.coils), sub: S.avgCoil !== null ? "avg " + f0(S.avgCoil) + " lb per coil" : "halves count as 1/2", good: null };
-    tiles.shifts = { label: "Shifts", value: f0(S.shifts), sub: P ? P.shifts + " the period before" + (M.uneven ? " (not comparable)" : "") : M.cmpOn ? "none the period before" : "logged in this period", good: null };
+    tiles.shifts = { label: "Shifts", value: f0(S.shifts), sub: hr + (P ? " \u00b7 " + P.shifts + " the period before" : M.cmpOn ? " \u00b7 none the period before" : " logged in this period"), good: null };
     tiles.under = { label: "Under goal", value: f0(S.under), sub: "of " + S.rated + " rated shifts", good: null };
     tiles.noreason = { label: "Under goal, no reason", value: f0(S.noreason), sub: S.noreason ? "see flags" : "every miss explained", good: S.noreason ? false : null };
     tiles.avgcoil = { label: "Avg coil weight", value: f0(S.avgCoil) + " lb", sub: "coil-row lbs / coils drawn", good: null };
@@ -373,8 +377,8 @@
     var cmp = null;
     if (!M.cmpOn) cmp = null;
     else if (!P) cmp = { kind: "none", head: "Nothing to compare", text: M.prevRange ? "No shifts logged in the period before (" + rangeText(M.prevRange.from, M.prevRange.to) + "), so there is nothing to compare." : "No period before to compare." };
-    else if (M.uneven) cmp = { kind: "uneven", head: "Previous period incomplete", text: P.shifts + " shifts logged then vs " + S.shifts + " now, so totals are not compared. Per shift, output went from " + f0(P.perShift) + " to " + f0(S.perShift) + " lb (" + sg(perCh, f1) + "%)." + (P.lbhr !== null && S.lbhr !== null ? " Lb/hr went from " + f0(P.lbhr) + " to " + f0(S.lbhr) + "." : "") };
-    else cmp = { kind: "even", head: "Vs the period before", text: P.shifts + " shifts then vs " + S.shifts + " now. Output " + sg(ch(S.lbs, P.lbs), f1) + "%, lb/hr " + (P.lbhr !== null && S.lbhr !== null ? sg(S.lbhr - P.lbhr, f0) : "-") + ", % of goal " + (P.pct !== null && S.pct !== null ? sg(S.pct - P.pct, f1) + " pts" : "-") + ", downtime " + sg((S.downMin - P.downMin) / 60, f1) + " hr." };
+    else if (M.uneven) cmp = { kind: "uneven", head: "Run hours differ", text: f1(P.hrs) + " run hours then vs " + f1(S.hrs) + " now, so totals are not compared. " + (rateOk ? "Lb/hr went from " + f0(P.lbhr) + " to " + f0(S.lbhr) + " (" + sg(S.lbhr - P.lbhr, f0) + ")." : "Lb/hr is the rate to compare when hours differ.") + leftOut(S) };
+    else cmp = { kind: "even", head: "Vs the period before", text: f1(P.hrs) + " run hours then vs " + f1(S.hrs) + " now (" + P.shifts + " logs then, " + S.shifts + " now). Output " + sg(ch(S.lbs, P.lbs), f1) + "%, lb/hr " + (rateOk ? sg(S.lbhr - P.lbhr, f0) : "-") + ", % of goal " + (P.pct !== null && S.pct !== null ? sg(S.pct - P.pct, f1) + " pts" : "-") + ", downtime " + sg((S.downMin - P.downMin) / 60, f1) + " hr." + leftOut(S) };
     if (cmp && P && M.prevRange) cmp.range = rangeText(M.prevRange.from, M.prevRange.to);
     // top flags: duplicates, misses with no reason, shifts with no goal, then everything else
     var top = [];
@@ -549,8 +553,8 @@
     }
     function on(sec, col) { return !sec.cols || sec.cols[col] !== false; }
     function groupTable(G) {
-      table([{ h: "" }, { h: "Shifts", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Coils", r: 1 }, { h: "Lbs/hr", r: 1 }, { h: "% of goal", r: 1 }, { h: "Downtime (hrs)", r: 1 }, { h: "Under goal", r: 1 }],
-        G.map(function (g) { var x = g.x; return [g.label, f0(x.shifts), f0(x.lbs), fc(x.coils), f0(x.lbhr), fp(x.pct), fh(x.downMin), f0(x.under)]; }));
+      table([{ h: "" }, { h: "Shifts", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Coils", r: 1 }, { h: "Run hrs", r: 1 }, { h: "Lbs/hr", r: 1 }, { h: "% of goal", r: 1 }, { h: "Downtime (hrs)", r: 1 }, { h: "Under goal", r: 1 }],
+        G.map(function (g) { var x = g.x; return [g.label, f0(x.shifts), f0(x.lbs), fc(x.coils), f1(x.hrs), f0(x.lbhr), fp(x.pct), fh(x.downMin), f0(x.under)]; }));
     }
     function groupSec(sec, G) {
       if (!G.length) return empty();
@@ -613,11 +617,12 @@
       },
       compare: function (sec) {
         var P = M.prev; if (!P) return empty(M.prevRange ? "No shifts were logged in the previous period (" + rangeText(M.prevRange.from, M.prevRange.to) + "), so there is nothing to compare." : "No previous period to compare.");
-        var rows = [["Total output (lbs)", S.lbs, P.lbs, f0, 1], ["Output per shift (lbs)", S.perShift, P.perShift, f0, 1], ["Average lbs/hr", S.lbhr, P.lbhr, f0, 1], ["% of goal", S.pct, P.pct, f1, 1, "pts"], ["Total downtime (hrs)", S.downMin / 60, P.downMin / 60, f1, -1],
+        var rows = [["Total output (lbs)", S.lbs, P.lbs, f0, 1], ["Run hours", S.hrs, P.hrs, f1, 0], ["Average lbs/hr", S.lbhr, P.lbhr, f0, 1], ["% of goal", S.pct, P.pct, f1, 1, "pts"], ["Total downtime (hrs)", S.downMin / 60, P.downMin / 60, f1, -1],
           ["Running vs down %", S.util, P.util, f1, 1, "pts"], ["Shifts logged", S.shifts, P.shifts, f0, 0], ["Shifts under goal", S.under, P.under, f0, -1], ["Under goal, no reason", S.noreason, P.noreason, f0, -1],
           ["Coils drawn", S.coils, P.coils, fc, 0], ["Average coil weight (lbs)", S.avgCoil, P.avgCoil, f0, 0]];
         note("This period: " + rangeText(M.from, M.to) + ".   Previous: " + rangeText(M.prevRange.from, M.prevRange.to) + ".");
-        if (M.uneven) note("The two periods have different numbers of shifts logged (" + S.shifts + " vs " + P.shifts + "). Compare output per shift and lbs/hr, not the totals.");
+        if (M.uneven) note("The two periods have different run hours (" + f1(S.hrs) + " vs " + f1(P.hrs) + "). Compare lbs/hr, not the totals. A shift is not a unit of measure.");
+        if (S.noHours || (P && P.noHours)) note((S.noHours ? S.noHours + " log" + (S.noHours === 1 ? "" : "s") + " in this period" : "") + (S.noHours && P && P.noHours ? " and " : "") + (P && P.noHours ? P.noHours + " in the earlier period" : "") + " had no hours and were left out of lbs/hr.");
         if (sec.chart === "bar") {
           var items = rows.filter(function (r) { return r[1] !== null && r[2] !== null && r[2] !== 0; }).map(function (r) {
             var ch = r[5] ? r[1] - r[2] : (r[1] - r[2]) / Math.abs(r[2]) * 100;
@@ -633,8 +638,8 @@
       daily: function (sec) {
         if (!M.daily.length) return empty();
         if (sec.chart !== "table") trend(M.daily.map(function (d) { return { label: dshort(d.key), v: d.lbs, g: d.goal || null }; }), sec.chart, { leg: [{ l: "Output (lbs)", c: PAL[0] }, { l: (sec.chart === "bar" ? "Goal (black tick)" : "Goal (dashed)") + (S.goalShifts < S.shifts ? ", only the " + S.goalShifts + " of " + S.shifts + " shifts with a goal" : ""), c: "#6f7b86" }] });
-        if (sec.chart === "table" || sec.tbl) table([{ h: "Day" }, { h: "Shifts", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Coils", r: 1 }, { h: "Goal (lbs)", r: 1 }, { h: "% of goal", r: 1 }, { h: "Lbs/hr", r: 1 }, { h: "Downtime (hrs)", r: 1 }, { h: "Under goal", r: 1 }],
-          M.daily.map(function (d) { return [dmid(d.key), f0(d.shifts), f0(d.lbs), fc(d.coils), f0(d.goal), fp(d.pct), f0(d.lbhr), fh(d.downMin), f0(d.under)]; }));
+        if (sec.chart === "table" || sec.tbl) table([{ h: "Day" }, { h: "Shifts", r: 1 }, { h: "Output (lbs)", r: 1 }, { h: "Coils", r: 1 }, { h: "Run hrs", r: 1 }, { h: "Goal (lbs)", r: 1 }, { h: "% of goal", r: 1 }, { h: "Lbs/hr", r: 1 }, { h: "Downtime (hrs)", r: 1 }, { h: "Under goal", r: 1 }],
+          M.daily.map(function (d) { return [dmid(d.key), f0(d.shifts), f0(d.lbs), fc(d.coils), f1(d.hrs), f0(d.goal), fp(d.pct), f0(d.lbhr), fh(d.downMin), f0(d.under)]; }));
       },
       machine: function (sec) {
         var ms = M.machines.filter(function (m) { return /^[1-9]$/.test(m.key); }), other = M.machines.filter(function (m) { return !/^[1-9]$/.test(m.key); });
@@ -720,7 +725,7 @@
       coils: function (sec) {
         var full = Math.max(0, S.coils - S.halfC - S.thirdC);
         if (sec.chart === "pie") pie([{ label: "Whole coils", v: full, txt: fc(full) + " coils", c: PAL[0] }, { label: "Cut in half", v: S.halfC, txt: fc(S.halfC) + " coils", c: PAL[1] }, { label: "Cut in thirds", v: S.thirdC, txt: fc(S.thirdC) + " coils", c: PAL[2] }]);
-        table([{ h: "Coils" }, { h: "Value", r: 1 }], [["Coils drawn (a half counts as 1/2, a third as 1/3)", fc(S.coils)], ["Average coil weight", f0(S.avgCoil) + " lb"], ["Coils cut in half", fc(S.halfC)], ["Coils cut in thirds", fc(S.thirdC)], ["Share of coils that were cut", fp(S.splitPct)], ["Average coils per shift", f1(S.shifts ? S.coils / S.shifts : null)]]);
+        table([{ h: "Coils" }, { h: "Value", r: 1 }], [["Coils drawn (a half counts as 1/2, a third as 1/3)", fc(S.coils)], ["Average coil weight", f0(S.avgCoil) + " lb"], ["Coils cut in half", fc(S.halfC)], ["Coils cut in thirds", fc(S.thirdC)], ["Share of coils that were cut", fp(S.splitPct)]]);
       },
       size: function (sec) {
         if (!M.sizes.length) return empty();
