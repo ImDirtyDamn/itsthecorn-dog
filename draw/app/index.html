@@ -664,6 +664,7 @@
   .det-btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
   .det-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .det-tags .chip { flex: 1 0 40%; }
+  .det-tags .chip { white-space: normal; line-height: 1.15; }   /* long condition names (Dead-cast no-helix) wrap instead of being cut off */
   .det-form .field { margin-bottom: 0.9rem; }
   .det-form .in { height: 3rem; font-size: 1.1rem; }
   .det-form textarea.in { height: auto; font-size: 1rem; }
@@ -1285,7 +1286,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   }
 
   /* ---------- coil details: part #, finish size, grade, run conditions ---------- */
-  var TAGS = ["Grease", "Shape change", "Stainless", "Other"];
+  var TAGS = ["Grease", "Shape change", "Stainless", "Dead-cast no-helix", "Other"];
   function trim(v) { return String(v == null ? "" : v).replace(/^\s+|\s+$/g, ""); }
   function cleanTags(v) {
     var out = [];
