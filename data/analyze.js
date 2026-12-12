@@ -176,7 +176,7 @@
     var sizes = order.map(function (k) { var r = factorRow(sz[k].ps, base); r.key = k; r.label = sz[k].label; r.n = sz[k].n; return r; })
       .sort(function (a, b) { return a.n !== b.n ? a.n - b.n : a.label < b.label ? -1 : 1; });
     var tagsSeen = {}; parts.forEach(function (p) { (p.tags || []).forEach(function (t) { tagsSeen[t] = 1; }); });
-    var known = ["Grease", "Shape change", "Stainless", "Other"], tagNames = known.filter(function (t) { return tagsSeen[t]; })
+    var known = ["Grease", "Shape change", "Stainless", "Dead-cast no-helix", "First pass", "Second pass", "Other"], tagNames = known.filter(function (t) { return tagsSeen[t]; })
       .concat(Object.keys(tagsSeen).filter(function (t) { return known.indexOf(t) < 0; }).sort());
     var conds = tagNames.map(function (t) {
       var w = parts.filter(function (p) { return (p.tags || []).indexOf(t) >= 0; }), wo = parts.filter(function (p) { return (p.tags || []).indexOf(t) < 0; });
@@ -309,7 +309,7 @@
   function buildOpts() {
     var ops = {}, grades = {}, fins = {}, pks = {}, cus = {}, tags = {};
     parts.forEach(function (p) { ops[p.opKey] = p.op; if (p.grade) grades[p.grade] = 1; if (p.finish) fins[p.finish] = 1; if (p.pack) pks[p.pack] = 1; if (p.cust) cus[p.cust] = 1; (p.tags || []).forEach(function (t) { tags[t] = 1; }); });
-    var known = ["Grease", "Shape change", "Stainless", "Other"], tagNames = known.filter(function (t) { return tags[t]; }).concat(Object.keys(tags).filter(function (t) { return known.indexOf(t) < 0; }).sort());
+    var known = ["Grease", "Shape change", "Stainless", "Dead-cast no-helix", "First pass", "Second pass", "Other"], tagNames = known.filter(function (t) { return tags[t]; }).concat(Object.keys(tags).filter(function (t) { return known.indexOf(t) < 0; }).sort());
     var srt = function (o) { return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, "en", { numeric: true }); }); };
     opts = { ops: srt(ops).map(function (k) { return { v: k, t: ops[k] }; }), grades: srt(grades).map(function (g) { return { v: g, t: g }; }),
       finishes: srt(fins).map(function (g) { return { v: g, t: g }; }), draws: "123456789".split("").map(function (d) { return { v: d, t: d }; }),

@@ -764,7 +764,8 @@ details.rp-cols>summary span{color:var(--fg-dim)}
       var cells = [["Card #", c.work_order], ["Tot Avg Wgt", n0(c.tot_avg_wgt)], ["WO coils", c.wo_coils],
         ["Avg. Wgt.", n0(c.avg_wgt != null ? c.avg_wgt : (+c.weight > 0 && +c.coils_in > 0 ? Math.round(c.weight / c.coils_in) : null))], ["Coils Drawn", c.coils_text || c.coils_in], ["Weight", n0(c.weight)],
         ["Machine", c.machine], ["Finish Size", c.finish], ["Grade", c.grade]];
-      if (c.start_size || c.reduction != null || c.shape === "shape") cells.push(["Start size", c.start_size], ["Reduction", c.reduction != null ? c.reduction + "%" : ""], ["Draw type", c.shape === "shape" ? "Shape" : "Round"]);
+      // draw type: the tracker no longer asks round / shape (Dec 12, 2026), so only a shape draw says so
+      if (c.start_size || c.reduction != null || c.shape === "shape") cells.push(["Start size", c.start_size], ["Reduction", c.reduction != null ? c.reduction + "%" : ""], c.shape === "shape" ? ["Draw type", "Shape"] : ["", ""]);
       if (c.compound || c.package) cells.push(["Draw Compound", c.compound], ["Package", c.package], ["", ""]);
       var spl = /(^|,)\s*Cut in half\s*(,|$)/i.test(c.tags || "") || c.coils_text === "1/2" ? "Cut in half" : /(^|,)\s*Thirds\s*(,|$)/i.test(c.tags || "") || c.coils_text === "1/3" ? "Thirds" : "";
       if (spl) cells.push(["Coil split", spl]);

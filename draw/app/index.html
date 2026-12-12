@@ -30,8 +30,11 @@
     },
     "machines": [                         // table: machines (FK shift.id)
       { "id": "m_...", "slot": 1, "name": "Machine 1", "needRate": 2800,   // lb/hr
-        "timerStartedAt": null | ISO, "timerAccumMs": 0 }                 // optional run timer
+        "timerStartedAt": null | ISO, "timerAccumMs": 0,                  // optional run timer
+        "off": [ { "startAt": ISO, "endAt": null | ISO } ] }              // SWITCH DRAWS: paused (endAt null = paused now)
     ],
+    // shift.targetLb (optional): day target typed in SHIFT SETUP; the need rates are scaled to it (Dec 12, 2026)
+    // tags also carry "First pass" / "Second pass" (the PASS checkboxes on the job card)
     "coils": [                            // table: coils (FK machines.id)
       { "id": "c_...", "machineId": "m_...", "loggedAt": ISO, "weight": 450.5,  // lb
         "coilNo": "", "heatNo": "", "size": "", "notes": "",          // size = finish size in inches (".600")
@@ -403,7 +406,7 @@
   .vseg .btn[aria-pressed="true"] { background: var(--fg); color: #000; border-color: var(--fg); }
   #rc-open { min-height: 3rem; font-size: 0.78rem; padding: 0.2rem 0.3rem; }
   .simple { display: none; }
-  .v-simple #dash > *:not(.top):not(.simple):not(.dock):not(.over-bar) { display: none !important; }
+  .v-simple #dash > *:not(.top):not(.simple):not(.dock):not(.over-bar):not(.nt-keep) { display: none !important; }
   .over-bar { margin: 0.75rem 0 0.25rem; padding: 0.75rem; border: 2px solid var(--amber); background: rgba(255, 191, 0, 0.10); }
   .over-bar[hidden] { display: none !important; }
   .over-bar .ob-t { color: var(--amber); font-weight: 700; font-size: 1.15rem; letter-spacing: 0.03em; margin: 0 0 0.3rem; }
@@ -685,6 +688,82 @@
   .why-err { color: var(--red); font-size: 0.9rem; margin: -0.5rem 0 0.9rem; }
   #ml .ldb .ldb-show { background: transparent; color: var(--fg); border: 2px solid var(--fg); border-radius: 3px; font-family: inherit; font-weight: 700; letter-spacing: 0.08em; cursor: pointer; }
   #ml .ldb .ldb-show:active { background: var(--fg); color: #000; }
+
+  /* ===== NEW LAYOUT (Dec 12, 2026): menu button + drawer, Job card / Setup tabs, LOG COIL dock ===== */
+  #dash .top.nt-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 0.75rem; row-gap: 0; }
+  #dash .nt-legacy { display: none !important; }
+  .nt-hide, .dock .det-row, .dock .dock-for-row, .dock .s-more, .v-simple .dock .s-more { display: none !important; }
+  .nt-burger { width: 3rem; height: 3rem; display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px;
+               background: none; border: 1px solid var(--fg-dim); border-radius: 3px; cursor: pointer; padding: 0; }
+  .nt-burger span { display: block; width: 1.35rem; height: 2px; background: var(--fg); }
+  .nt-title { min-width: 0; }
+  .nt-title .brand { font-size: 1.15rem; line-height: 1.1; }
+  .nt-sub { font-size: 0.8rem; line-height: 1.25; overflow-wrap: anywhere; }
+  #dash .nt-top .clock { font-size: 1.05rem; white-space: nowrap; }
+  .nt-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0.75rem 0 0.25rem; border: 1px solid var(--fg-dim); border-radius: 3px; overflow: hidden; }
+  .nt-tab { min-height: 2.9rem; background: none; border: 0; color: var(--fg); font: inherit; font-size: 1rem; letter-spacing: 0.06em; cursor: pointer; }
+  .nt-tab + .nt-tab { border-left: 1px solid var(--fg-dim); }
+  .nt-tab.on { background: var(--fg); color: #000; font-weight: 700; }
+  .nt-card { margin-top: 0.6rem; }
+  .nt-draws { display: flex; align-items: flex-start; gap: 0.5rem; }
+  #tab-card .dock-mach { flex: 1 1 auto; display: flex; flex-wrap: wrap; overflow: visible; gap: 0.4rem; margin: 0; min-width: 0; }
+  #tab-card .dock-mach[hidden] { display: none; }
+  #tab-card .dock-mach .chip { flex: 0 1 auto; min-width: 5.5rem; min-height: 2.75rem; }
+  .nt-switch { flex: 0 0 auto; min-height: 2.75rem; border-color: var(--amber); color: var(--amber); white-space: nowrap; }
+  .nt-runcap { margin: 0.35rem 0 0; font-size: 0.8rem; }
+  .nt-runcap:empty { display: none; }
+  .nt-jc { display: block; width: 100%; text-align: left; margin: 0.75rem 0 0; padding: 0.7rem 0.8rem; background: var(--panel); color: var(--fg);
+           border: 1px solid var(--fg-dim); border-radius: 3px; font: inherit; cursor: pointer; }
+  .nt-jc .jc-h { display: flex; justify-content: space-between; gap: 0.5rem; color: var(--amber); font-size: 0.8rem; letter-spacing: 0.12em; margin-bottom: 0.4rem; }
+  .nt-jc dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.75rem; row-gap: 0.2rem; font-size: 0.92rem; }
+  .nt-jc dt { color: var(--fg-dim); }
+  .nt-jc dd { margin: 0; color: var(--white); overflow-wrap: anywhere; }
+  .nt-jc .jc-empty { color: var(--white); margin: 0; }
+  .nt-more { display: block; margin: 0.75rem auto 0; }
+  .nt-setup { margin-top: 0.75rem; }
+  .nt-h { color: var(--amber); font-size: 1rem; letter-spacing: 0.12em; margin: 0.25rem 0 0.5rem; }
+  html.t-setup #dash > *:not(.top):not(.nt-tabs):not(#tab-setup):not(.dock) { display: none !important; }
+  .nt-other, .nt-done { display: none; }
+  html:not(.t-setup) #dash .nt-other { display: block; width: 100%; min-height: 2.5rem; padding: 0.3rem; margin-top: 0.2rem; text-align: center; font-size: 0.9rem; }
+  html.t-setup #dash .nt-done { display: block; width: 100%; min-height: 3.5rem; font-size: 1.1rem; }
+  html.t-setup #dash .dock .dock-row, html.t-setup #dash .dock .dock-msg, html.t-setup #dash .dock .readback { display: none !important; }
+  /* the drawer */
+  .nav-scrim { position: fixed; inset: 0; z-index: 44; background: rgba(0, 0, 0, 0.6); }
+  .nav-scrim[hidden] { display: none; }
+  .drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 45; width: min(20rem, 86vw); background: var(--panel); border-right: 2px solid var(--fg-dim);
+            transform: translateX(-105%); transition: transform 0.18s ease-out; display: flex; flex-direction: column; visibility: hidden;
+            padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .drawer.open { transform: none; visibility: visible; }
+  .dr-head { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--fg-faint); }
+  .dr-x { width: 2.75rem; height: 2.75rem; background: none; border: 1px solid var(--fg-dim); color: var(--fg); font-size: 1.1rem; border-radius: 3px; cursor: pointer; }
+  .dr-body { overflow-y: auto; padding: 0.25rem 0 1rem; }
+  .dr-grp { padding: 0.35rem 0; }
+  .dr-grp + .dr-grp { border-top: 1px solid var(--fg-faint); }
+  .dr-gh { color: var(--amber); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; padding: 0.55rem 0.9rem 0.25rem; margin: 0; }
+  .dr-item { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.9rem; padding: 0.35rem 0.9rem; background: none; border: 0;
+             color: var(--fg); font: inherit; font-size: 0.98rem; text-align: left; cursor: pointer; text-decoration: none; }
+  .dr-item:active, .dr-item:focus-visible { background: var(--fg-faint); outline: none; }
+  .dr-item small { color: var(--fg-dim); font-size: 0.78rem; white-space: nowrap; }
+  .dr-item.warn { color: var(--red); }
+  /* switch draws sheet + the "Running now" rows in Shift setup */
+  .sw-list { display: grid; gap: 0.5rem; }
+  .sw-row { display: flex; justify-content: space-between; align-items: center; min-height: 3.25rem; padding: 0.4rem 0.9rem; background: none; color: var(--fg-dim);
+            border: 1px dashed var(--fg-dim); border-radius: 3px; font: inherit; font-size: 1.05rem; cursor: pointer; }
+  .sw-row.on { color: #000; background: var(--fg); border: 1px solid var(--fg); font-weight: 700; }
+  .sw-state { font-size: 0.85rem; letter-spacing: 0.08em; }
+  .sw-meta { font-size: 0.8rem; margin: 0.25rem 0 0; }
+  /* Shift setup on one screen */
+  .wz-sec { border-top: 1px solid var(--fg-faint); padding-top: 0.75rem; margin-top: 0.9rem; }
+  .wz-sec:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .wz-sec-h { color: var(--amber); font-size: 0.9rem; letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 0.35rem; }
+  .wz-sec-p { color: var(--fg-dim); font-size: 0.85rem; margin: 0 0 0.6rem; }
+  /* "Did you mean .450?" under the size boxes */
+  .sz-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: -0.4rem 0 0.75rem; padding: 0.5rem 0.6rem; border: 1px solid var(--amber); border-radius: 3px; }
+  .sz-hint[hidden] { display: none; }
+  .sz-q { color: var(--amber); font-weight: 700; flex: 1 0 100%; }
+  .pass-sec .pk-opt { flex: 1 1 40%; }
+  .wz-nav #wz-back[hidden] + #wz-next { grid-column: 1 / -1; }
+  .pk-bands .pk-opt { flex: 1 0 28%; }
 </style>
 </head>
 <body>
@@ -723,13 +802,16 @@
   </section>
 
   <section id="dash" hidden>
-    <header class="top">
-      <div>
+    <header class="top nt-top">
+      <button type="button" class="nt-burger" id="nav-open" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
+      <div class="nt-title">
         <div class="brand glow">DRAW RATE</div>
-        <div class="sub" id="d-shift"></div>
+        <div class="sub nt-sub" id="nt-sub"></div>
       </div>
+      <div class="clock" id="d-clock"></div>
+      <div class="nt-legacy" aria-hidden="true">
+      <div class="sub" id="d-shift"></div>
       <div class="top-r">
-        <div class="clock" id="d-clock"></div>
         <a class="btn small calc-link" id="calc-link" href="/calc/" aria-label="Calculator: average coil weight, production rate or the full production log" aria-haspopup="dialog">&#9638; CALCULATOR</a>
         <a class="btn small calc-link scan-link" id="scan-link" href="scan/" aria-label="Scan your paper production sheet into the tracker">SCAN SHEET</a>
       </div>
@@ -742,7 +824,12 @@
         <button type="button" class="btn small" id="dt-open">DOWNTIME</button>
         <button type="button" class="btn small" id="hist-open">PAST SHIFTS</button>
       </div>
+      </div>
     </header>
+    <div class="nt-tabs nt-keep" role="tablist" aria-label="Screens">
+      <button type="button" role="tab" class="nt-tab on" id="tab-card-btn" aria-selected="true" aria-controls="tab-card">Job card</button>
+      <button type="button" role="tab" class="nt-tab" id="tab-setup-btn" aria-selected="false" aria-controls="tab-setup">Setup</button>
+    </div>
     <div class="over-bar" id="over-bar" hidden role="status" aria-live="polite">
       <p class="ob-t" id="over-title"></p>
       <p class="ob-s" id="over-sub"></p>
@@ -750,6 +837,19 @@
       <p class="ob-simple">Tap MORE OPTIONS, then NEW SHIFT.</p>
     </div>
     <div class="ml-bar" id="ml-bar-d" hidden role="status" aria-live="polite"><span class="ml-msg"></span><button type="button" class="btn small">OPEN</button></div>
+
+    <section id="tab-card" class="nt-keep nt-card" role="tabpanel" aria-labelledby="tab-card-btn">
+      <div class="nt-draws">
+        <div class="dock-mach" id="dock-mach" role="group" aria-label="Draw to log on"></div>
+        <button type="button" class="btn small nt-switch" id="sw-open" aria-haspopup="dialog">SWITCH DRAWS</button>
+      </div>
+      <p class="nt-runcap sub" id="nt-runcap"></p>
+      <button type="button" class="nt-jc" id="nt-jc" aria-label="Job card"></button>
+    </section>
+    <section id="tab-setup" class="nt-keep nt-setup" role="tabpanel" aria-labelledby="tab-setup-btn" hidden>
+      <h2 class="nt-h" id="setup-h">JOB CARD SETUP</h2>
+      <div id="setup-body"></div>
+    </section>
 
     <section id="simple" class="simple" aria-label="Simple view">
       <p class="phase s-phase" id="s-phase"></p>
@@ -774,6 +874,7 @@
         <div class="mc-last sub" id="s-log-msg"></div>
       </div>
     </section>
+    <button type="button" class="link nt-more nt-keep" id="nt-more" aria-expanded="false">More numbers</button>
     <p class="phase" id="d-phase"></p>
 
     <div class="coil-line"><span class="lbl">Coils ran</span><b class="glow" id="d-coils">0</b><span class="unit">half coils count ½ · two halves = 1 coil</span></div>
@@ -824,7 +925,7 @@
       <div id="adv" hidden></div>
     </section>
 
-    <div class="actions">
+    <div class="actions nt-hide">
       <button type="button" class="btn ml-send" id="btn-ml">SEND TO MASTER LOG</button>
       <button type="button" class="btn hist-btn" id="hist-open-2">PAST SHIFTS</button>
       <button type="button" class="btn hist-btn" id="lookup-open" aria-haspopup="dialog">JOB LOOKUP</button>
@@ -838,7 +939,6 @@
     <div class="dock" id="dock" role="region" aria-label="Log a coil">
       <div class="dock-inner">
         <div class="dock-msg" id="dock-msg" aria-live="polite"></div>
-        <div class="dock-mach" id="dock-mach" role="group" aria-label="Machine"></div>
         <div class="det-row">
           <button type="button" class="det-btn" id="dock-det" aria-haspopup="dialog">+ CARD: SIZES / GRADE / AVG WEIGHT</button>
           <button type="button" class="det-btn notes" id="card-new" aria-haspopup="dialog" hidden>NEW CARD</button>
@@ -848,12 +948,19 @@
         <div class="dock-row one">
           <button type="button" class="btn solid" id="dock-log">LOG COIL</button>
         </div>
+        <button type="button" class="link nt-other" id="dock-other" aria-haspopup="dialog">Log a different weight</button>
+        <button type="button" class="btn solid nt-done" id="dock-done">DONE</button>
         <button type="button" class="btn s-more" id="s-more" aria-haspopup="dialog">&#9776; MORE OPTIONS</button>
       </div>
     </div>
   </section>
 
 </div>
+<div class="nav-scrim" id="nav-scrim" hidden></div>
+<nav class="drawer" id="drawer" aria-label="Menu" aria-hidden="true">
+  <div class="dr-head"><span class="brand glow">DRAW RATE</span><button type="button" class="dr-x" id="nav-close" aria-label="Close menu">&#10005;</button></div>
+  <div class="dr-body" id="dr-body"></div>
+</nav>
 <div class="readback" id="readback" role="status" aria-live="assertive" hidden>
   <div class="rb-top"><span class="rb-lbl">LOGGED</span><span class="rb-mach" id="rb-mach"></span></div>
   <div class="rb-w" id="rb-w"></div>
@@ -906,7 +1013,7 @@
 <div class="ask" id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="ask-msg">
   <div class="ask-box">
     <p class="ask-msg" id="ask-msg"></p>
-    <div class="ask-btns" id="ask-btns"><button type="button" class="btn solid" id="ask-yes">Yes, log it</button><button type="button" class="btn" id="ask-no">Fix it</button></div>
+    <div class="ask-btns" id="ask-btns"><button type="button" class="btn solid" id="ask-yes">Log anyway</button><button type="button" class="btn" id="ask-no">Fix it</button></div>
   </div>
 </div>
 <script src="/data/config.js"></script>
@@ -1064,6 +1171,12 @@ var Calc = (function () {
     });
     return out;
   }
+  // a draw paused with SWITCH DRAWS: [start, end]; still paused = open (Infinity), so the day target counts it to the end of the shift
+  function offIv(o) {
+    var a = Date.parse(o && o.startAt), b = o && o.endAt ? Date.parse(o.endAt) : Infinity;
+    if (!isFinite(a) || !(b > a)) return null;
+    return [a, b];
+  }
   function downIv(d, now) {
     var a = Date.parse(d.startAt), b = d.endAt ? Date.parse(d.endAt) : now;
     if (!isFinite(a) || !isFinite(b) || b <= a) return null;
@@ -1078,7 +1191,7 @@ var Calc = (function () {
     var L = 0;
     machines.forEach(function (m) { L += byId[m.id]; });
 
-    var out = { phase: "invalid", lbsRan: L, machines: [], downMs: 0, downLb: 0, downSoFarLb: 0, downEntries: {} };
+    var out = { phase: "invalid", lbsRan: L, machines: [], downMs: 0, downLb: 0, downSoFarLb: 0, offLb: 0, offSoFarLb: 0, downEntries: {} };
     var win = shiftWindow(shift);
     var breaks = win ? breakIntervals(shift, win) : [];
     var Wms = win ? worked(win, breaks, win.start, win.end) : 0;
@@ -1092,13 +1205,18 @@ var Calc = (function () {
     var fraction = wms / Wms;
     var W = Wms / HOUR;
     var rateSum = 0, rateOf = {};
-    machines.forEach(function (m) { rateSum += m.needRate; rateOf[m.id] = m.needRate; });
+    machines.forEach(function (m) { rateSum += m.needRate; });
+    // DAY TARGET SET BY HAND (shift.targetLb): every draw's need rate is scaled so the whole-shift target (before downtime and
+    // paused time) equals the typed number; downtime and paused time still come off in proportion
+    var tgtSet = +shift.targetLb > 0 && rateSum > 0 ? +shift.targetLb : 0;
+    var k = tgtSet ? tgtSet / (W * rateSum) : 1;
+    machines.forEach(function (m) { rateOf[m.id] = m.needRate * k; });
 
     // each entry's own lb impact (for the downtime list); totals below merge overlaps
     downtime.forEach(function (d) {
       var iv = downIv(d, now); if (!iv) return;
       var ms = worked(win, breaks, iv[0], iv[1]);
-      var rate = d.machineId === "all" ? rateSum : (rateOf[d.machineId] || 0);
+      var rate = d.machineId === "all" ? rateSum * k : (rateOf[d.machineId] || 0);
       out.downEntries[d.id] = { ms: ms, lb: rate * ms / HOUR, rawMs: iv[1] - iv[0] };
     });
 
@@ -1114,12 +1232,27 @@ var Calc = (function () {
         dTot += worked(win, breaks, iv[0], iv[1]);
         dSo += worked(win, breaks, iv[0], Math.min(iv[1], t));
       });
-      var dLb = m.needRate * dTot / HOUR, dSoLb = m.needRate * dSo / HOUR;
-      var tg = W * m.needRate - dLb, pc = fraction * W * m.needRate - dSoLb, lbs = byId[m.id];
+      // paused time (SWITCH DRAWS) is not downtime: it comes off this draw's target and pace car, and any downtime
+      // that overlaps it only counts once
+      var offs = (m.off || []).map(offIv).filter(Boolean), oTot = 0, oSo = 0;
+      if (offs.length) {
+        var aTot = 0, aSo = 0;
+        mergeIv(ivs.concat(offs)).forEach(function (iv) {
+          aTot += worked(win, breaks, iv[0], iv[1]);
+          aSo += worked(win, breaks, iv[0], Math.min(iv[1], t));
+        });
+        oTot = aTot - dTot; oSo = aSo - dSo;
+      }
+      var r = rateOf[m.id];
+      var dLb = r * dTot / HOUR, dSoLb = r * dSo / HOUR, oLb = r * oTot / HOUR, oSoLb = r * oSo / HOUR;
+      var tg = W * r - dLb - oLb, pc = fraction * W * r - dSoLb - oSoLb, lbs = byId[m.id];
       T += tg; PC += pc;
       out.downMs += dTot; out.downLb += dLb; out.downSoFarLb += dSoLb;
+      out.offLb += oLb; out.offSoFarLb += oSoLb;
+      var lastOff = (m.off || [])[(m.off || []).length - 1];
       return { id: m.id, lbs: lbs, target: tg, paceCar: pc, delta: lbs - pc, deltaPct: pc > 0 ? (lbs - pc) / pc * 100 : null,
-        grossTarget: W * m.needRate, downMs: dTot, downLb: dLb, downSoFarLb: dSoLb };
+        grossTarget: W * r, downMs: dTot, downSoFarMs: dSo, downLb: dLb, downSoFarLb: dSoLb, rate: r,
+        offMs: oTot, offSoFarMs: oSo, offLb: oLb, offSoFarLb: oSoLb, paused: !!(lastOff && !lastOff.endAt) };
     });
     var D = L - PC;
 
@@ -1132,7 +1265,10 @@ var Calc = (function () {
     out.workedTotalMs = Wms; out.workedSoFarMs = wms; out.workedLeftMs = leftMs;
     out.fraction = fraction;
     out.rateSum = rateSum;
-    out.grossTarget = W * rateSum;
+    out.effRateSum = rateSum * k;
+    out.targetSet = tgtSet || null;
+    out.calcTarget = W * rateSum;
+    out.grossTarget = W * rateSum * k;
     out.target = T;
     out.paceCar = PC;
     out.delta = D;
@@ -1323,7 +1459,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
        add:   any of "Cardboard", "Sleeves", "Nylon + wire buckle"             pick any
      Cards and coils saved with the old packaging menu keep pack / packOther exactly as they were and still show that text.
      Once the checkboxes are used on a card or coil, pkg replaces the old menu value there. */
-  var PKG_BANDS = [["0", "0"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["furnace", "Furnace work"]];
+  // Dec 12, 2026: "1" is no longer offered; "4 plus a belly" is. A card or coil saved with 1 band keeps it.
+  var PKG_BANDS = [["0", "0"], ["2", "2"], ["3", "3"], ["4", "4"], ["belly", "4 plus a belly"], ["furnace", "Furnace work"]];
+  var PKG_BANDS_ALL = PKG_BANDS.concat([["1", "1"]]);
   var PKG_TYPES = ["Nylon", "Steel", "None"];
   var PKG_COILS = [["full", "Full coil"], ["half", "Cut in 1/2"], ["third", "Cut in 1/3"]];
   var PKG_ADDS = ["Cardboard", "Sleeves", "Nylon + wire buckle"];
@@ -1331,7 +1469,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
     var b = String(v.bands == null ? "" : v.bands), t = String(v.type == null ? "" : v.type), c = String(v.coil == null ? "" : v.coil);
     var add = Array.isArray(v.add) ? v.add : [];
-    var o = { bands: PKG_BANDS.some(function (x) { return x[0] === b; }) ? b : "", type: PKG_TYPES.indexOf(t) >= 0 ? t : "",
+    var o = { bands: PKG_BANDS_ALL.some(function (x) { return x[0] === b; }) ? b : "", type: PKG_TYPES.indexOf(t) >= 0 ? t : "",
       coil: PKG_COILS.some(function (x) { return x[0] === c; }) ? c : "",
       add: PKG_ADDS.filter(function (a) { return add.indexOf(a) >= 0; }) };
     return o.bands || o.type || o.coil || o.add.length ? o : null;
@@ -1340,7 +1478,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   // "3 bands \u00b7 Steel \u00b7 Cut in 1/2 \u00b7 Cardboard, Nylon + wire buckle"
   function pkgText(v) {
     var p = pkgOf(v); if (!p) return "";
-    return [p.bands === "furnace" ? "Furnace work" : p.bands === "1" ? "1 band" : p.bands ? p.bands + " bands" : "", p.type,
+    return [p.bands === "furnace" ? "Furnace work" : p.bands === "belly" ? "4 bands plus a belly" : p.bands === "1" ? "1 band" : p.bands ? p.bands + " bands" : "", p.type,
       p.coil ? PKG_COILS.filter(function (x) { return x[0] === p.coil; })[0][1] : "", p.add.join(", ")].filter(Boolean).join(" \u00b7 ");
   }
   // what a card or coil shows as its packaging: the checkboxes, else the old menu value
@@ -1407,10 +1545,18 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var p = pk.get();
     return p ? { pkg: p, pack: "", packOther: "" } : { pkg: null, pack: "", packOther: "" };
   }
+  // "4+belly·Nylon·1/3 cut·Cardboard,Sleeves,Nylon+wire buckle" (58 characters at the most)
+  function pkgShort(v) {
+    var p = pkgOf(v); if (!p) return "";
+    return [p.bands === "furnace" ? "Furnace" : p.bands === "belly" ? "4+belly" : p.bands ? p.bands + (p.bands === "1" ? " band" : " bands") : "", p.type,
+      p.coil === "full" ? "Full" : p.coil === "half" ? "1/2 cut" : p.coil === "third" ? "1/3 cut" : "",
+      p.add.map(function (a) { return a.replace(/ \+ /g, "+"); }).join(",")].filter(Boolean).join("\u00b7");
+  }
   // master log: the packaging checkboxes go as "Other" + their text, the way the master log keeps packaging it doesn't list,
   // so the supervisor dashboard shows the text ("Other: 3 bands \u00b7 Steel \u00b7 Cut in 1/2"). Old menu values go as before.
   function mlPack(c) {
     var t = pkgText(c && c.pkg);
+    if (t && t.length > 60) t = pkgShort(c.pkg);   // the master log keeps 60 characters here: the short form always fits
     if (t) return { packaging: "Other", other: t.slice(0, 60) };
     var pk = packOf(c && c.pack);
     return { packaging: pk, other: pk === "Other" ? str(c.packOther || "", 60) : "" };
@@ -1517,6 +1663,24 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     return [d.cust || d.part, packShown(d), size, d.grade, (d.tags || []).join(" + "), withNote ? d.notes || d.note : ""].filter(Boolean).join(" \u00b7 ");
   }
 
+  /* SWITCH DRAWS (Dec 12, 2026): a draw can be paused mid-shift and started again. m.off = [{ startAt, endAt|null }];
+     an open entry = paused now. Paused time comes off that draw's target and pace car (it is not downtime). The draw keeps
+     its coils, downtime and job card, and everything still goes to the master log and the CSV. */
+  function cleanOff(v) {
+    var out = [];
+    (Array.isArray(v) ? v : []).forEach(function (o) {
+      if (!o || typeof o !== "object" || !isIso(o.startAt)) return;
+      var e = isIso(o.endAt) && Date.parse(o.endAt) > Date.parse(o.startAt) ? o.endAt : null;
+      if (!e && o.endAt) return;
+      out.push({ startAt: o.startAt, endAt: e });
+    });
+    out.sort(function (a, b) { return Date.parse(a.startAt) - Date.parse(b.startAt); });
+    out = out.slice(-40);
+    for (var i = 0; i < out.length - 1; i++) if (!out[i].endAt) out[i].endAt = out[i + 1].startAt;   // only the last can be open
+    return out.filter(function (o) { return !o.endAt || Date.parse(o.endAt) > Date.parse(o.startAt); });
+  }
+  function isPaused(m) { var o = m && m.off && m.off[m.off.length - 1]; return !!(o && !o.endAt); }
+  function runningMachines() { return state.machines.filter(function (m) { return !isPaused(m); }); }
   function sanitize(p) {
     if (!p || typeof p !== "object" || Array.isArray(p)) return null;
     var base = defaultState(), sh = p.shift && typeof p.shift === "object" ? p.shift : {};
@@ -1535,6 +1699,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (isIso(sh.updatedAt)) s.updatedAt = sh.updatedAt;
     s.dayNotes = str(sh.dayNotes, 2000);
     if (sh.underSkip === "mid" || sh.underSkip === "end") s.underSkip = sh.underSkip;
+    var tl = num(sh.targetLb); if (tl > 0 && tl < 1e7) s.targetLb = Math.round(tl);
 
     var seen = {};
     var ms = Array.isArray(p.machines) ? p.machines.filter(function (m) { return m && typeof m === "object"; }).slice(0, MAX_MACHINES) : [];
@@ -1547,8 +1712,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         needRate: r > 0 && r < 1e6 ? r : DEFAULT_RATE,
         draw: validDraw(m.draw), nick: str(m.nick, 20).replace(/^\s+|\s+$/g, ""),
         timerStartedAt: isIso(m.timerStartedAt) ? m.timerStartedAt : null,
-        timerAccumMs: acc >= 0 ? acc : 0 };
+        timerAccumMs: acc >= 0 ? acc : 0, off: cleanOff(m.off) };
     });
+    // at least one draw keeps running
+    if (machines.length && machines.every(function (m) { return isPaused(m); })) machines[0].off[machines[0].off.length - 1].endAt = new Date().toISOString();
     var setupDone = !!p.setupDone;
     if (!machines.length) { machines = base.machines; setupDone = false; }
     s.details = {};
@@ -1696,7 +1863,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       date: s.date || todayStr(), start: s.start, end: s.end, operator: s.operator,
       breakMode: s.breakMode, breakTotalMin: s.breakTotalMin,
       breaks: s.breaks.map(function (b) { return { id: b.id, start: b.start, minutes: b.minutes }; }),
-      machines: state.machines.map(function (m) { return { id: m.id, name: m.name, needRate: m.needRate, draw: machineDraw(m), nick: nickOf(m) }; })
+      machines: state.machines.map(function (m) { return { id: m.id, name: m.name, needRate: m.needRate, draw: machineDraw(m), nick: nickOf(m) }; }),
+      off: (function () { var o = {}; state.machines.forEach(function (m) { o[m.id] = (m.off || []).map(function (x) { return { startAt: x.startAt, endAt: x.endAt }; }); }); return o; })(),
+      targetLb: s.targetLb > 0 ? String(s.targetLb) : ""
     };
   }
   function draftShift(d) {
@@ -1737,6 +1906,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   function renderWizard() {
     var step = STEPS[wz.step], d = wz.draft, body = $("wz-body");
     body.textContent = "";
+    wz.updT = null;
     setText($("wz-error"), "");
     setText($("wz-step"), "STEP " + (wz.step + 1) + " OF " + STEPS.length);
     $("wz-bar").style.width = Math.round((wz.step + 1) / STEPS.length * 100) + "%";
@@ -1744,6 +1914,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     setText($("wz-next"), step === "review" ? (wz.editing ? "SAVE SETUP" : "SUBMIT") : "NEXT");
     $("wz-cancel").hidden = !wz.editing;
     var title = "", help = "";
+    function stepInto(step, body) {
+      var title = "", help = "";
 
     if (step === "schedule") {
       title = "What is your schedule?";
@@ -1844,7 +2016,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         ri.addEventListener("input", function () { m.needRate = num(ri.value); });
         var row = el("div", "row2");
         row.appendChild(field("Machine " + (i + 1) + " draw #", ds));
-        row.appendChild(field("Need rate lbs/hr", ri));
+        row.appendChild(field("Goal rate (lbs/hr)", ri));
         r.appendChild(row);
         if (!m.draw && m.name) r.appendChild(el("p", "calc-note", "Was saved as \"" + m.name + "\". Pick its draw number."));
         body.appendChild(r);
@@ -1854,11 +2026,58 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     }
 
     if (step === "operator") {
-      title = "Anything else? (optional)";
-      help = "Operator name or ID is saved with the shift for later records. Leave blank to skip.";
-      var oi = input("text", "wz-operator", d.operator, { autocomplete: "off", maxlength: "60", placeholder: "Name or ID" });
+      title = wz.editing ? "Operator" : "Anything else? (optional)";
+      help = wz.editing ? "" : "Operator name is saved with the shift for later records. Leave blank to skip.";
+      var oi = input("text", "wz-operator", d.operator, { autocomplete: "off", maxlength: "60", placeholder: "A. Rivera" });
       oi.addEventListener("input", function () { d.operator = oi.value; });
-      body.appendChild(field("Operator name / ID", oi));
+      body.appendChild(field("Operator name (optional)", oi));
+    }
+
+    if (step === "running") {
+      // SWITCH DRAWS inside the setup: start or pause the draws already set up
+      title = "Running now";
+      help = "Tap a draw to start or pause it. Paused time comes off that draw's target. Its coils and job card stay.";
+      var rl = el("div", "sw-list"); rl.id = "wz-running";
+      d.machines.forEach(function (m, i) {
+        if (!m.id) return;
+        var offs = d.off[m.id] || (d.off[m.id] = []), last = offs[offs.length - 1], paused = !!(last && !last.endAt);
+        var b = el("button", "sw-row" + (paused ? "" : " on")); b.type = "button"; b.id = "wz-run-" + i;
+        b.setAttribute("aria-pressed", paused ? "false" : "true");
+        b.appendChild(el("span", "sw-name", m.draw ? "Draw " + m.draw : m.name || "Machine " + (i + 1)));
+        b.appendChild(el("span", "sw-state", paused ? "Paused" : "Running"));
+        b.addEventListener("click", function () {
+          var running = d.machines.filter(function (x) { if (!x.id) return true; var o = d.off[x.id] || [], l = o[o.length - 1]; return !(l && !l.endAt); });
+          if (!paused && running.length <= 1) { setText($("wz-error"), "At least one draw has to keep running."); return; }
+          if (paused) { if (Date.now() - Date.parse(last.startAt) < 60000) offs.pop(); else last.endAt = iso(Date.now()); }
+          else offs.push({ startAt: iso(Date.now()), endAt: null });
+          renderWizard();
+        });
+        rl.appendChild(b);
+      });
+      if (!rl.childNodes.length) rl.appendChild(el("p", "calc-note", "Save the setup first, then start or pause draws here."));
+      body.appendChild(rl);
+    }
+
+    if (step === "target") {
+      title = "Day target";
+      help = "Worked out from the goal rates and run hours. Type a number to set it by hand.";
+      var nt = draftNumbers(d);
+      var calcT = nt ? Math.round(nt.target) : 0;
+      var ti = input("text", "wz-target", d.targetLb ? fmtInt(num(String(d.targetLb).replace(/,/g, ""))) : "", { inputmode: "numeric", autocomplete: "off", placeholder: calcT ? fmtInt(calcT) : "61,600" });
+      var tn = el("p", "calc-note"); tn.id = "wz-target-note";
+      var use = el("button", "btn small", "USE CALCULATED"); use.type = "button"; use.id = "wz-target-calc";
+      var updT = function () {
+        var n2 = draftNumbers(d), c2 = n2 ? Math.round(n2.target) : 0, v = num(String(d.targetLb || "").replace(/,/g, ""));
+        ti.placeholder = c2 ? fmtInt(c2) : "61,600";
+        setText(tn, v > 0 ? "Set by hand: " + fmtInt(v) + " lbs (calculated " + fmtInt(c2) + " lbs). Downtime and paused time still come off."
+          : "Calculated: " + fmtInt(c2) + " lbs (" + (n2 ? fmtDur(n2.worked) : "-") + " run hours × goal rates).");
+        use.hidden = !(v > 0);
+      };
+      ti.addEventListener("input", function () { d.targetLb = ti.value.replace(/[^\d]/g, ""); updT(); });
+      use.addEventListener("click", function () { d.targetLb = ""; ti.value = ""; updT(); });
+      body.appendChild(field("Target weight (lbs)", ti));
+      body.appendChild(tn); body.appendChild(use);
+      wz.updT = updT; updT();
     }
 
     if (step === "review") {
@@ -1887,6 +2106,29 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         fx.addEventListener("click", function () { d.date = nd; renderWizard(); });
         wb.appendChild(fx); body.appendChild(wb);
       }
+    }
+
+      return [title, help];
+    }
+    if (wz.editing) {
+      // EDIT SETUP: the whole setup on one screen
+      setText($("wz-step"), "SHIFT SETUP"); $("wz-bar").style.width = "100%";
+      $("wz-back").hidden = true; setText($("wz-next"), "SAVE SETUP");
+      title = "Shift setup";
+      help = "Change anything, then SAVE SETUP. Logged coils, downtime and job cards stay with their draw.";
+      ["operator", "schedule", "breaks", "count", "machines", "running", "target"].forEach(function (st) {
+        var sec = el("section", "wz-sec"); sec.id = "wz-sec-" + st;
+        body.appendChild(sec);   // in the page first: the parts look their boxes up by id
+        var res = stepInto(st, sec);
+        var short = { schedule: ["Start and end", ""], breaks: ["Breaks", ""], count: ["Machines set up (1 to 6)", ""], machines: ["Draws and goal rates", "Draw 1 to Draw 9, each draw once."] }[st];
+        if (short) res = short;
+        var hd = el("h3", "wz-sec-h", res[0]);
+        sec.insertBefore(hd, sec.firstChild);
+        if (res[1]) sec.insertBefore(el("p", "wz-sec-p", res[1]), hd.nextSibling);
+      });
+    } else {
+      $("wz-back").hidden = false;
+      var res0 = stepInto(step, body); title = res0[0]; help = res0[1];
     }
 
     setText($("wz-title"), title); setText($("wz-help"), help);
@@ -1938,7 +2180,17 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   }
 
   function wizardNext() {
-    var err = validateStep();
+    var err = "";
+    if (wz.editing) {   // one screen: check every part, show the first problem
+      var keep = wz.step;
+      for (var i = 0; i < STEPS.length && !err; i++) { wz.step = i; err = validateStep(); }
+      wz.step = keep;
+      if (!err && wz.draft.targetLb && !(num(wz.draft.targetLb) > 0 && num(wz.draft.targetLb) <= 2000000)) err = "Enter a target weight up to 2,000,000 lbs, or tap USE CALCULATED.";
+      if (err) { setText($("wz-error"), err); try { $("wz-error").scrollIntoView({ block: "center" }); } catch (e) {} return; }
+      dataConfirm(wizardSummary, submitWizard, null);
+      return;
+    }
+    err = validateStep();
     if (err) { setText($("wz-error"), err); return; }
     if (wz.step < STEPS.length - 1) { wz.step++; renderWizard(); window.scrollTo(0, 0); return; }
     dataConfirm(wizardSummary, submitWizard, null);
@@ -1962,7 +2214,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       }
     });
     if (d.operator) rows.push(["Operator", d.operator]);
-    if (nums) rows.push(["Day target", fmtInt(nums.target) + " lbs"]);
+    if (nums) rows.push(["Day target", num(d.targetLb) > 0 ? fmtInt(num(d.targetLb)) + " lbs (set by hand; calculated " + fmtInt(nums.target) + ")" : fmtInt(nums.target) + " lbs"]);
+    if (wz.editing && d.off) {
+      var paused = d.machines.filter(function (m) { var o = m.id && d.off[m.id], l = o && o[o.length - 1]; return l && !l.endAt; });
+      if (paused.length) rows.push(["Paused now", paused.map(function (m) { return "Draw " + m.draw; }).join(", ")]);
+    }
     if (nums && nums.win.end <= Date.now()) {
       var nd = nextShiftDate(d.start, d.end, Date.now());
       flags.push({ t: "This shift already ended (" + fmtShiftDay(d.date) + "). The dashboard will show it as over.", fix: ["USE " + fmtShiftDay(nd).toUpperCase() + " INSTEAD", function () { d.date = nd; if (wz && STEPS[wz.step] === "review") renderWizard(); }] });
@@ -1989,8 +2245,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var dn = validDraw(m.draw), nick = str(m.nick || "", 20).replace(/^\s+|\s+$/g, "");
       var name = dn ? drawName(dn) : ((m.name || "").replace(/^\s+|\s+$/g, "") || "Machine " + (i + 1));
       return { id: prev ? prev.id : uid("m"), slot: i + 1, name: name.slice(0, 40), needRate: num(m.needRate), draw: dn, nick: "",   // machines are named Draw 1-9 only; an old nickname goes away when the setup is saved
-        timerStartedAt: prev ? prev.timerStartedAt : null, timerAccumMs: prev ? prev.timerAccumMs : 0 };
+        timerStartedAt: prev ? prev.timerStartedAt : null, timerAccumMs: prev ? prev.timerAccumMs : 0,
+        off: m.id && wz.draft.off && wz.draft.off[m.id] ? wz.draft.off[m.id] : prev && prev.off ? prev.off : [] };
     });
+    if (state.machines.every(isPaused)) state.machines[0].off[state.machines[0].off.length - 1].endAt = iso(Date.now());
     var ids = {}; state.machines.forEach(function (m) { ids[m.id] = true; });
     state.coils = state.coils.filter(function (c) { return ids[c.machineId]; });
     state.downtime = state.downtime.filter(function (x) { return ids[x.machineId] || x.machineId === "all"; });
@@ -1999,6 +2257,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     s.breakMode = d.breakMode === "list" ? "list" : "total";
     s.breakTotalMin = num(d.breakTotalMin) >= 0 ? num(d.breakTotalMin) : 0;
     s.breaks = s.breakMode === "list" ? d.breaks.map(function (b) { return { id: b.id || uid("b"), start: b.start, minutes: num(b.minutes) }; }) : [];
+    var tl = num(String(d.targetLb || "").replace(/,/g, ""));
+    if (tl > 0) s.targetLb = Math.round(tl); else delete s.targetLb;
     state.setupDone = true;
     delete state.migrated;
     save();
@@ -2008,9 +2268,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   $("wz-next").addEventListener("click", wizardNext);
   $("wz-back").addEventListener("click", function () { if (wz && wz.step > 0) { wz.step--; renderWizard(); } });
   $("wz-cancel").addEventListener("click", function () { closeWizard(); });
-  $("wz-body").addEventListener("input", function () { setText($("wz-error"), ""); });
+  $("wz-body").addEventListener("input", function () { setText($("wz-error"), ""); if (wz && wz.updT) wz.updT(); });
+  $("wz-body").addEventListener("change", function () { if (wz && wz.updT) wz.updT(); });
   $("wz-body").addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") { e.preventDefault(); wizardNext(); }
+    if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") { e.preventDefault(); if (wz && wz.editing) { try { e.target.blur(); } catch (x) {} return; } wizardNext(); }
   });
 
   /* ========================= DASHBOARD ========================= */
@@ -2081,7 +2342,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     else if (w > set.confirmOverLb) q = fmtLb(w) + " lbs is over " + fmtInt(set.confirmOverLb) + " lbs. Is that the coil weight (not the coil ID)?";
     else if (w < set.confirmUnderLb) q = fmtLb(w) + " lbs is under " + fmtInt(set.confirmUnderLb) + " lbs. Is that right?";
     if (!q) { onOk(w); return; }
-    askConfirm(q, "Yes, log it", "Fix it", function () { onOk(w); }, function () {
+    askConfirm(q, "Log anyway", "Cancel", function () { onOk(w); }, function () {
       showErr("Not logged. Fix the weight and log it again.");
       if (inp) { try { inp.focus(); inp.select(); } catch (e) {} }
     });
@@ -2181,10 +2442,12 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (packShown(d)) rows.push([label + " packaging", packShown(d)]);
     if (d.size) rows.push([label + " finish size", d.size + (sizeInch(d.size) != null ? " in" : "")]);
     if (d.grade) rows.push([label + " grade", d.grade]);
-    rows.push([label + " draw type", d.shape === "shape" ? "Shape" : "Round"]);
+    if (d.shape === "shape") rows.push([label + " draw type", "Shape (saved earlier)"]);
     if (d.start) rows.push([label + " start size", d.start + (sizeInch(d.start) != null ? " in" : "")]);
     var rr = reductionFor(d); if (rr != null) rows.push([label + " reduction", rr + "%" + (d.shape === "shape" ? " (typed)" : "")]);
-    if (d.tags && d.tags.length) rows.push([label + " conditions", d.tags.join(" + ")]);
+    var cTags = (d.tags || []).filter(function (t) { return PASSES.indexOf(t) < 0; });
+    if (passOf(d.tags).length) rows.push([label + " pass", passOf(d.tags).join(" + ")]);
+    if (cTags.length) rows.push([label + " conditions", cTags.join(" + ")]);
     if (d.avg) rows.push([label + " avg coil weight", fmtLb(d.avg) + " lbs"]);
     if (d.split) rows.push([label + " coil count", SPLITS[d.split].tag + (d.avg ? ": " + fmtLb(Math.round(d.avg / splitPcs(d.split) * 10) / 10) + " lbs a piece" : "")]);
     if (d.note) rows.push([label + " note (next coil)", d.note]);
@@ -2267,7 +2530,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (advOpen) renderAdvanced();
     if (rcOpen) renderRecent();
     showReadback(c);
-    try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {}
+    try { if (navigator.vibrate && !(navigator.userActivation && !navigator.userActivation.hasBeenActive)) navigator.vibrate(30); } catch (e) {}   // no buzz before the first tap (browsers refuse it)
     return c;
   }
 
@@ -2284,6 +2547,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var now = Date.now(), r = Calc.compute(state, now);
     paintLogBtn();   // card progress stays right after a coil is fixed or deleted
     setText($("d-clock"), fmtClock(now, true));
+    paintHead(r);
     var ph = $("d-phase"), phase = "", phCls = "phase";
     if (r.phase === "invalid") { phase = "SETUP INCOMPLETE · tap EDIT SETUP"; phCls = "phase amber"; }
     else if (r.phase === "before") { phase = "SHIFT STARTS " + fmtClockDay(r.start, now) + " · in " + fmtDur(r.start - now); phCls = "phase amber"; }
@@ -2475,6 +2739,12 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
 
   // ROUND / SHAPE for a coil editor: shape gets the optional typed reduction %, like the details screen
   function shapePicker(prefix, shape, red) {
+    // Draw type is no longer asked (Dec 12, 2026): nothing shows, and a coil saved as a shape draw keeps shape + its typed %
+    var keepShape = shape === "shape", keepRed = keepShape ? redNum(red) : null;
+    var none = el("div"); none.hidden = true;
+    return { el: none, get: function () { return { shape: keepShape ? "shape" : "", red: keepRed, bad: false }; } };
+  }
+  function shapePickerOld(prefix, shape, red) {
     var w = el("div", "field det-full full"); w.style.marginBottom = "0";
     w.appendChild(el("span", "lbl", "Draw type")); w.lastChild.style.display = "block"; w.lastChild.style.marginBottom = "0.4rem";
     var seg = el("div", "det-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Draw type"); w.appendChild(seg);
@@ -2505,6 +2775,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var ig = f("Grade", "grade", "text", { maxlength: "40", placeholder: "10B21", autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: "false" }); ig.style.textTransform = "uppercase";
     var iss = f("Start size (in)", "startSize", "text", { maxlength: "40", placeholder: ".750", inputmode: "decimal", autocomplete: "off" });
     var ish = shapePicker("ce-", c.shape, c.red); g.appendChild(ish.el);
+    var ipc = passChecks(c.tags, "ce-pass-"); ipc.el.className += " det-full"; ipc.el.style.marginBottom = "0"; g.appendChild(ipc.el);
     var it = tagChips(c.tags, "ce-tag"); var itw = el("div", "field det-full"); itw.style.marginBottom = "0";
     itw.appendChild(el("span", "lbl", "Run conditions")); itw.appendChild(it.el); g.appendChild(itw);
     var idm = f("Downtime (note only)", "downtimeMin", "number", { inputmode: "numeric", min: "0", "data-hm": "min" });
@@ -2518,7 +2789,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var shp = ish.get();
       if (shp.bad) { setText(err, "Reduction must be a % between 0 and 100, or blank."); return; }
       var rest = { coilNo: str(icn.value, 40), size: normSize(is.value), dm: num(idm.value), dr: str(idr.value, 200), notes: str(ino.value, 500),
-        cust: custOf(icc.value), pk: pkgApply(ipk, c), grade: gradeNorm(str(ig.value, 40)), tags: it.get(), startSize: normSize(iss.value) };
+        cust: custOf(icc.value), pk: pkgApply(ipk, c), grade: gradeNorm(str(ig.value, 40)), tags: withPass(it.get(), ipc), startSize: normSize(iss.value) };
       // a Coil checkbox picked = the coil count follows it (Cut in 1/2 counts 1/2); otherwise the coil keeps its count unless packaging was cleared
       var newSplit = editSplit(ipk, c);
       checkCoilWeight(iw.value, iw, function (msg) { setText(err, msg); }, function (w) {
@@ -2568,11 +2839,14 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var breaks = s.breakMode === "list" ? s.breaks.map(function (b) { return b.start + "/" + b.minutes; }).join(" ") : s.breakTotalMin + " total";
     var head = ["record_type", "shift_id", "shift_date", "operator", "shift_start", "shift_end", "breaks", "machine_id", "machine_slot",
       "machine_name", "need_rate_lb_hr", "record_id", "logged_at", "weight_lb", "coil_no", "heat_no", "size", "notes", "downtime_min", "downtime_reason",
-      "downtime_start", "downtime_end", "downtime_lb_deducted", "customer_code", "grade", "run_conditions", "packaging", "day_notes"];
+      "downtime_start", "downtime_end", "downtime_lb_deducted", "customer_code", "grade", "run_conditions", "packaging", "day_notes",
+      "start_size", "pass", "coil_count", "paused", "day_target_set_lb"];
     var rows = [head];
-    var mrow = function (type, m, rec, det) {
-      return [type, s.id, s.date, s.operator, s.start, s.end, breaks, m.id, m.slot, m.name, m.needRate].concat(rec).concat(det || ["", "", "", ""]).concat([s.dayNotes || ""]);
+    var mrow = function (type, m, rec, det, ext) {
+      return [type, s.id, s.date, s.operator, s.start, s.end, breaks, m.id, m.slot, m.name, m.needRate].concat(rec).concat(det || ["", "", "", ""]).concat([s.dayNotes || ""])
+        .concat(ext || ["", "", "", "", ""]);
     };
+    var offTxt = function (m) { return (m.off || []).map(function (o) { return o.startAt + " to " + (o.endAt || "paused now"); }).join("; "); };
     var drow = function (m, d) {
       var x = imp[d.id];
       return mrow("downtime", m, [d.id, d.loggedAt, "", "", "", "", "", d.minutes == null ? "" : Math.round(d.minutes * 10) / 10, d.reason,
@@ -2581,9 +2855,12 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var rateSum = 0;
     state.machines.forEach(function (m) {
       rateSum += m.needRate;
-      rows.push(mrow("machine", m, ["", "", "", "", "", "", "", "", "", "", "", ""]));
+      rows.push(mrow("machine", m, ["", "", "", "", "", "", "", "", "", "", "", ""], null, ["", "", "", offTxt(m), s.targetLb > 0 ? s.targetLb : ""]));
       coilsOf(m.id).forEach(function (c) {
-        rows.push(mrow("coil", m, [c.id, c.loggedAt, c.weight, c.coilNo, c.heatNo, c.size, c.notes, c.downtimeMin, c.downtimeReason, "", "", ""], [c.cust || "", c.grade || "", (c.tags || []).join("; "), packShown(c)]));
+        var sp = SPLITS[splitOf(c.split)];
+        rows.push(mrow("coil", m, [c.id, c.loggedAt, c.weight, c.coilNo, c.heatNo, c.size, c.notes, c.downtimeMin, c.downtimeReason, "", "", ""],
+          [c.cust || "", c.grade || "", (c.tags || []).filter(function (t) { return PASSES.indexOf(t) < 0; }).join("; "), packShown(c)],
+          [c.startSize || "", passOf(c.tags).join("; "), sp ? sp.txt : "1", "", ""]));
       });
       state.downtime.filter(function (d) { return d.machineId === m.id; }).forEach(function (d) { rows.push(drow(m, d)); });
     });
@@ -2655,7 +2932,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     // the next shift that has not ended yet (tapped at 7 PM after a 6-6 day shift -> tomorrow, not a shift that is already over)
     state.shift.id = uid("s"); state.shift.date = nextShiftDate(state.shift.start, state.shift.end, now); state.shift.createdAt = iso(now);
     state.shift.dayNotes = ""; state.shift.details = {}; delete state.shift.underSkip;          // a fresh shift starts with nothing filled in
-    state.machines.forEach(function (m) { m.timerStartedAt = null; m.timerAccumMs = 0; });
+    state.machines.forEach(function (m) { m.timerStartedAt = null; m.timerAccumMs = 0; m.off = []; });   // every draw starts running
+    delete state.shift.targetLb;                                                                        // a target set by hand was for that shift only
+    if (curTab === "setup") { curTab = "card"; setupMid = null; document.documentElement.classList.remove("t-setup"); $("tab-setup").hidden = true; $("setup-body").textContent = ""; markTabs(); }
     state.setupDone = false; editingCoil = null;
     save();
     openWizard(false);
@@ -2969,6 +3248,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         var rt = tagChips(c.tags, "rc-tag-" + k + "-");
         ed.appendChild(field("Customer code", rcc, "det-full")); ed.appendChild(field("Finish size (in)", rs)); ed.appendChild(field("Grade", rg));
         var rsh = shapePicker("rc-" + k + "-", c.shape, c.red); ed.appendChild(rsh.el);
+        var rpc = passChecks(c.tags, "rc-pass-" + k + "-"); rpc.el.className += " det-full"; ed.appendChild(rpc.el);
         var rtw = el("div", "field det-full"); rtw.appendChild(el("span", "lbl", "Run conditions")); rtw.appendChild(rt.el); ed.appendChild(rtw);
         ed.appendChild(field("Note", rn, "det-full"));
         var rpw = el("div", "field det-full"); rpw.appendChild(rpk.el); ed.appendChild(rpw);   // PACKAGING checkboxes at the end
@@ -2982,7 +3262,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
             pickSizes([sz], function () {
               c.weight = w; if (machineById(ms.value)) c.machineId = ms.value;
               var pkv = pkgApply(rpk, c); c.cust = custOf(rcc.value); c.pack = pkv.pack; c.packOther = pkv.other; c.pkg = pkv.pkg; c.split = editSplit(rpk, c); c.size = sz.v; c.grade = gradeNorm(str(rg.value, 40));
-              c.tags = rt.get(); c.notes = trim(str(rn.value, 300)); c.shape = shp.shape; c.red = shp.red;
+              c.tags = withPass(rt.get(), rpc); c.notes = trim(str(rn.value, 300)); c.shape = shp.shape; c.red = shp.red;
               rcEdit = null; rcHl = c.id; save(); tick(); if (advOpen) renderAdvanced(); renderRecent();
             });
           }, splitPcs(editSplit(rpk, c)));
@@ -3005,6 +3285,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     document.documentElement.classList.toggle("v-simple", simple);
     $("view-simple").setAttribute("aria-pressed", simple ? "true" : "false");
     $("view-full").setAttribute("aria-pressed", simple ? "false" : "true");
+    if (typeof paintMore === "function") paintMore();
   }
   function setView(v) {
     if (sheetKind) closeSheet();
@@ -3143,15 +3424,18 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   }
   ["pointerdown", "keydown"].forEach(function (t) { document.addEventListener(t, function () { if (!guardOn && Date.now() - leaveAt > 4000) armGuard(); }, true); });
   function backLayer() {
+    if (navOpen) { closeNav(); return true; }
     if (pnOpen) { pnClose(); return true; }
     if (cfdOpen) { closeCfd(false); return true; }
     if (askOpen) { closeAsk(false, true); return true; }
     if (mlMode) { mlClose(); return true; }
     if (!$("cm").hidden) { cmClose(); return true; }
     if (sheetKind) { requestCloseSheet(); return true; }
+    var wa = $("wt-ask"); if (wa && !wa.hidden) { wtClose(); return true; }
+    if (curTab === "setup" && $("wizard").hidden) { leaveSetup(); return true; }
     if (wz && !$("wizard").hidden) {
-      if (wz.step > 0) { wz.step--; renderWizard(); return true; }
       if (wz.editing) { closeWizard(); return true; }
+      if (wz.step > 0) { wz.step--; renderWizard(); return true; }
     }
     return false;
   }
@@ -3177,10 +3461,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (state.machines.length > 1) rows.push(["Machine", m.name || ""]);
     detRows(rows, "", d);
     rows.forEach(function (r) { r[0] = r[0].replace(/^ /, ""); });
-    sizeFlags("Next coils", d, function () { save(); paintDet(); if (sheetKind === "details") renderDetails($("sheet-body"), mid); }).forEach(function (f) { flags.push(f); });
+    sizeFlags("Next coils", d, function () { save(); paintDet(); if (sheetKind === "details") renderDetails($("sheet-body"), mid); if (curTab === "setup" && setupMid === mid) renderDetails($("setup-body"), mid); }).forEach(function (f) { flags.push(f); });
     return { title: "USE THIS CARD FOR THE NEXT COILS?", rows: rows, flags: flags };
   }
   function openSheet(kind, arg) {
+    if (kind === "details") { var fr = sheetFresh; sheetFresh = false; openSetup(arg, fr); return; }   // the card form lives on the SETUP tab now
     if (sheetKind) closeSheet();
     sheetKind = kind; sheetArg = arg || null;
     $("sheet").hidden = false;
@@ -3290,11 +3575,14 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   function pctOf(a, b) { return b > 0 ? Math.abs(a / b * 100).toFixed(1) + "%" : "-"; }
   function paceCarMath(body, r, mr, m) {
     // mr = one machine's result (or null for all machines combined)
-    var rate = m ? m.needRate : r.rateSum, gross = mr ? mr.grossTarget : r.grossTarget;
+    // the rate the target uses: the need rate, scaled when the day target was set by hand
+    var rate = m ? (mr && mr.rate != null ? mr.rate : m.needRate) : (r.effRateSum != null ? r.effRateSum : r.rateSum), gross = mr ? mr.grossTarget : r.grossTarget;
+    var offSo = (mr ? mr.offSoFarLb : r.offSoFarLb) || 0;
     var grossPc = r.fraction * gross, downSo = mr ? mr.downSoFarLb : r.downSoFarLb, downAll = mr ? mr.downLb : r.downLb;
     var pc = mr ? mr.paceCar : r.paceCar, tg = mr ? mr.target : r.target;
     var dl = el("dl", "sh-rows");
     sRow(dl, "Need rate" + (m || state.machines.length < 2 ? "" : " (your draws added up)"), fmtInt(rate) + " lbs/hr");
+    if (r.targetSet) sRow(dl, "Day target set by hand", fmtInt(r.targetSet) + " lbs (calculated " + fmtInt(r.calcTarget) + ")", "amber");
     sRow(dl, "Shift worked time", fmtDur(r.workedTotalMs));
     sRow(dl, "Breaks excluded", r.breakMs > 0 ? fmtDur(r.breakMs) : "none");
     sRow(dl, "Day target before downtime", fmtInt(gross) + " lbs");
@@ -3306,13 +3594,15 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var dn = downNow(x[0].id);
       sRow(dl, "Downtime " + x[0].name + " (" + fmtDur(x[1].downMs || 0) + (dn ? ", down now" : "") + ")",
         negLb(x[1].downSoFarLb) + " lbs so far · " + negLb(x[1].downLb) + " lbs off target", (x[1].downLb || 0) > 0 ? "amber" : "");
+      if ((x[1].offMs || 0) > 0) sRow(dl, "Paused " + x[0].name + " (" + fmtDur(x[1].offMs) + (x[1].paused ? ", paused now" : "") + ")",
+        negLb(x[1].offSoFarLb) + " lbs so far · " + negLb(x[1].offLb) + " lbs off target", "amber");
     });
     sRow(dl, "Day target after downtime", fmtInt(tg) + " lbs", "", "tot");
     var pr = sRow(dl, "PACE CAR now", fmtInt(pc) + " lbs", "green", "tot"); pr.id = "sh-pc";
     body.appendChild(dl);
     var p = el("p", "sh-math");
     p.appendChild(document.createTextNode("Pace car = need rate × worked time so far, minus need rate × downtime so far. Breaks and off-shift time don't count. "));
-    p.appendChild(el("b", null, fmtInt(rate) + " lbs/hr × " + fmtDur(r.workedSoFarMs) + " = " + fmtInt(grossPc) + " lbs" + (fmtInt(downSo) === "0" ? ", no downtime so far = " : ", " + MINUS + " " + fmtInt(downSo) + " lbs downtime = ") + fmtInt(pc) + " lbs."));
+    p.appendChild(el("b", null, fmtInt(rate) + " lbs/hr × " + fmtDur(r.workedSoFarMs) + " = " + fmtInt(grossPc) + " lbs" + (fmtInt(downSo) === "0" ? ", no downtime so far" : ", " + MINUS + " " + fmtInt(downSo) + " lbs downtime") + (offSo >= 0.5 ? ", " + MINUS + " " + fmtInt(offSo) + " lbs paused" : "") + " = " + fmtInt(pc) + " lbs."));
     if (downAll > downSo + 0.5) p.appendChild(document.createTextNode(" Downtime still running also comes off the day target as it goes."));
     body.appendChild(p);
   }
@@ -3430,6 +3720,49 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var extra = on.filter(function (t) { return TAGS.indexOf(t) < 0; });   // tags from elsewhere are kept, not shown as chips
     return { el: box, get: function () { return TAGS.filter(function (t) { return on.indexOf(t) >= 0; }).concat(extra); } };
   }
+  /* PASS (Dec 12, 2026): First pass / Second pass are plain checkboxes on the job card. Saved as tags on the card and on
+     each coil ("First pass", "Second pass"), so the master log, the CSV and the dashboard's run conditions carry them. */
+  var PASSES = ["First pass", "Second pass"];
+  function passOf(tags) { return PASSES.filter(function (p) { return (tags || []).indexOf(p) >= 0; }); }
+  function passChecks(sel, idp, onChange) {
+    var on = passOf(sel), box = el("div", "field pass-sec");
+    var h = el("span", "lbl", "Pass (tick if it applies)"); h.id = idp + "lbl"; h.style.display = "block"; h.style.marginBottom = "0.4rem"; box.appendChild(h);
+    var row = el("div", "pk-opts"); row.setAttribute("role", "group"); row.setAttribute("aria-labelledby", h.id); box.appendChild(row);
+    PASSES.forEach(function (t, i) {
+      var lab = el("label", "pk-opt"), cb = el("input"); cb.type = "checkbox"; cb.id = idp + i; cb.checked = on.indexOf(t) >= 0;
+      cb.addEventListener("change", function () {
+        var k = on.indexOf(t); if (cb.checked && k < 0) on.push(t); else if (!cb.checked && k >= 0) on.splice(k, 1);
+        if (onChange) onChange();
+      });
+      lab.appendChild(cb); lab.appendChild(el("span", "pk-txt", t)); row.appendChild(lab);
+    });
+    return { el: box, get: function () { return PASSES.filter(function (t) { return on.indexOf(t) >= 0; }); } };
+  }
+  // conditions from the chips (pass tags taken out) + the pass checkboxes
+  function withPass(tags, pc) { return (tags || []).filter(function (t) { return PASSES.indexOf(t) < 0; }).concat(pc ? pc.get() : []); }
+  /* a size typed with no point (450, 1250): "Did you mean .450?" right under the box, with one tap to use it or keep it */
+  function sizeHint(inp, getKeep, setKeep, after) {
+    var box = el("div", "sz-hint"); box.id = inp.id + "-hint"; box.setAttribute("role", "status"); box.hidden = true;
+    var paint = function () {
+      var v = trim(inp.value);
+      box.textContent = "";
+      if (!v || !sizeAmbig(v) || getKeep() === normSize(v)) { box.hidden = true; return; }
+      var ch = sizeChoices(v);
+      box.appendChild(el("span", "sz-q", "Did you mean " + ch[0] + "?"));
+      ch.forEach(function (x, i) {
+        var b = el("button", "btn small" + (i === 0 ? " solid" : ""), "Use " + x); b.type = "button"; b.id = inp.id + "-use-" + i;
+        b.addEventListener("click", function () { inp.value = x; paint(); after(); });
+        box.appendChild(b);
+      });
+      var k = el("button", "btn small", "Keep " + v); k.type = "button"; k.id = inp.id + "-keep";
+      k.addEventListener("click", function () { setKeep(normSize(v)); paint(); after(); });
+      box.appendChild(k);
+      box.hidden = false;
+    };
+    inp.addEventListener("input", paint);
+    paint();
+    return box;
+  }
   function detMachine() { return machineById(dockSel) || state.machines[0] || null; }
   function paintDet() {
     var b = $("dock-det"); if (!b) return;
@@ -3445,6 +3778,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     }
     var nb = $("card-new"); if (nb) nb.hidden = !d;
     paintLogBtn();
+    if (typeof paintJc === "function") paintJc();
     sizeDock();
   }
   // LOG COIL shows how far along the current job card is (this phone's coils on that card # only):
@@ -3540,6 +3874,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var tt = cardTotal(itt.value), cn = coilsOnCard(icn.value);
       if (tt != null && cn != null) { iav.value = String(Math.round(tt / cn * 10) / 10); iav.readOnly = true; } else if (iav.readOnly) { iav.readOnly = false; }
       var t = trim(iav.value), a = avgNum(t), set = defaultSettings();
+      var ttRaw = +String(itt.value).replace(/,/g, "").trim(), avRaw = +t.replace(/,/g, "");
+      if (ttRaw > 2000000) { setText(avMsg, fmtInt(ttRaw) + " lbs is more than a card total can be (the limit is 2,000,000 lbs). Check it."); setCls(avMsg, "card-avg amber"); return; }
+      if (avRaw > MAX_COIL_LB) { setText(avMsg, fmtInt(avRaw) + " lbs is more than any coil (the limit is " + fmtInt(MAX_COIL_LB) + " lbs). Is that the coil ID? Check it."); setCls(avMsg, "card-avg amber"); return; }
       if (!t) { setText(avMsg, ""); setCls(avMsg, "card-avg"); return; }
       if (a == null) { setText(avMsg, "Type the weight in lbs, for example 4580."); setCls(avMsg, "card-avg amber"); return; }
       if (a < set.confirmUnderLb || a > set.confirmOverLb) { setText(avMsg, fmtLb(a) + " lbs a coil is outside " + fmtInt(set.confirmUnderLb) + " to " + fmtInt(set.confirmOverLb) + " lbs. Check it."); setCls(avMsg, "card-avg amber"); return; }
@@ -3548,29 +3885,34 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       setText(avMsg, "LOG COIL logs " + fmtLb(a) + " lbs a tap" + (iav.readOnly ? " (card total ÷ coils)." : ".")); setCls(avMsg, "card-avg");
     };
     var it = tagChips(cur.tags, "det-tag-");
+    var pc = passChecks(cur.tags, "det-pass-", function () { put(); });
+    var keepSize = cur.sizeKeep || "", keepStart = cur.startKeep || "";
+    var hSt = sizeHint(ist, function () { return keepStart; }, function (v) { keepStart = v; }, function () { put(); paintRa(); if (pnKick) pnKick(); });
+    var hSz = sizeHint(is, function () { return keepSize; }, function (v) { keepSize = v; }, function () { put(); paintRa(); if (pnKick) pnKick(); });
     var ino = el("textarea", "in"); ino.id = "det-note"; ino.rows = 2; ino.maxLength = 300; ino.placeholder = "Only goes on the next coil"; ino.value = cur.note || "";
     var r0 = el("div", "row2"); r0.appendChild(field("Card #", icd)); r0.appendChild(field("Coils on card", icn)); form.appendChild(r0);
     var r1 = el("div", "row2"); r1.appendChild(field("Start size (in)", ist)); r1.appendChild(field("Finish size (in)", is)); form.appendChild(r1);
+    form.appendChild(hSt); form.appendChild(hSz);
     form.appendChild(ra); paintRa();
     var rT = el("div", "row2"); rT.appendChild(field("Card total (lbs)", itt)); rT.appendChild(field("Avg weight (lbs)", iav)); form.appendChild(rT);
     form.appendChild(avMsg); paintAvg();
-    form.appendChild(field("Grade", ig));
+    var rG = el("div", "row2"); rG.appendChild(field("Grade", ig)); rG.appendChild(field("Customer code", icc)); form.appendChild(rG);
     // PRIOR NOTES: finish size + grade (+ start size / reduction) typed = earlier runs of the same job are checked and any notes pop up
     var pnBtn = el("button", "btn pn-btn", "CHECK FOR PRIOR NOTES"); pnBtn.type = "button"; pnBtn.id = "det-pn";
     var pnMsg = el("p", "pn-msg"); pnMsg.id = "det-pn-msg"; pnMsg.setAttribute("aria-live", "polite");
     form.appendChild(pnBtn); form.appendChild(pnMsg);
     var pnKick = pnWire(function () { return { size: is.value, start: ist.value, grade: ig.value, shape: shape, red: ird.value }; }, [is, ist, ig, ird], pnBtn, pnMsg, ino, function () { put(); },
       { size: cur.size || "", start: cur.start || "", grade: cur.grade || "", shape: cur.shape, red: cur.red != null ? String(cur.red) : "" });
+    form.appendChild(pc.el);
     var tw = el("div", "field"); tw.appendChild(el("span", "lbl", "Conditions (tap all that apply)")); tw.lastChild.style.display = "block"; tw.lastChild.style.marginBottom = "0.4rem"; tw.appendChild(it.el); form.appendChild(tw);
-    var sw = el("div", "field"); sw.appendChild(el("span", "lbl", "Draw type")); sw.lastChild.style.display = "block"; sw.lastChild.style.marginBottom = "0.4rem"; sw.appendChild(seg); form.appendChild(sw);
-    var redW = field("Reduction % (optional)", ird); redW.hidden = shape !== "shape"; form.appendChild(redW);
-    form.appendChild(field("Customer code", icc));
+    // Draw type (round / shape) is gone from the card (Dec 12, 2026). A card saved as a shape draw keeps it, and its typed reduction.
+    var redW = field("Reduction % (optional)", ird); redW.hidden = true; void seg;
     form.appendChild(field("Note", ino));
     form.appendChild(pk.el);   // PACKAGING checkboxes: the end of the job card setup
     body.appendChild(form);
     var put = function () {
-      var pv = pkNow(), d = cleanDetail({ part: cur.part, cust: icc.value, pack: pv.pack, packOther: pv.other, pkg: pv.pkg, size: is.value, grade: ig.value, tags: it.get(), note: ino.value, start: ist.value, shape: shape, red: ird.value, split: splitNow(), avg: iav.value, card: icd.value, coils: icn.value, total: itt.value,
-        sizeKeep: cur.sizeKeep, startKeep: cur.startKeep, prior: cur.prior, priorCard: cur.priorCard });
+      var pv = pkNow(), d = cleanDetail({ part: cur.part, cust: icc.value, pack: pv.pack, packOther: pv.other, pkg: pv.pkg, size: is.value, grade: ig.value, tags: withPass(it.get(), pc), note: ino.value, start: ist.value, shape: shape, red: ird.value, split: splitNow(), avg: iav.value, card: icd.value, coils: icn.value, total: itt.value,
+        sizeKeep: keepSize, startKeep: keepStart, prior: cur.prior, priorCard: cur.priorCard });
       if (!state.shift.details) state.shift.details = {};
       if (d) state.shift.details[m.id] = d; else delete state.shift.details[m.id];
       save(); paintDet();
@@ -3764,7 +4106,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       seen[q.key] = 1; var my = ++seq;
       setText(msg, "Checking earlier runs of " + pnQText(q) + "\u2026"); setCls(msg, "pn-msg");
       pnLookup(q).then(function (res) {
-        if (my !== seq || pnQuery(get()).key !== q.key || sheetKind !== "details") return;   // the card changed or the screen closed meanwhile
+        if (my !== seq || pnQuery(get()).key !== q.key || (sheetKind !== "details" && curTab !== "setup")) return;   // the card changed or the screen closed meanwhile
         if (res.noted.length) {
           var best = res.noted[0].tier;
           setText(msg, res.noted.length + " with notes (best: " + PN_TIER[best].toLowerCase() + "). Tap CHECK FOR PRIOR NOTES to see them again."); setCls(msg, "pn-msg found");
@@ -3886,10 +4228,13 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   var dockSel = null, dockUndoId = null, dockMsgTimer = null;
   function buildDock() {
     var box = $("dock-mach"); if (!box) return;
-    if (!machineById(dockSel)) dockSel = state.machines.length ? state.machines[0].id : null;
+    // the chips are the draws RUNNING now (SWITCH DRAWS pauses or starts them); LOG COIL logs on the one picked
+    var run = runningMachines();
+    if (!machineById(dockSel) || isPaused(machineById(dockSel))) dockSel = run.length ? run[0].id : state.machines.length ? state.machines[0].id : null;
     box.textContent = "";
-    box.hidden = state.machines.length < 2;
+    box.hidden = false;
     state.machines.forEach(function (m, i) {
+      if (isPaused(m)) return;
       var b = el("button", "btn chip", m.name);
       b.type = "button"; b.id = "dock-m-" + i;
       b.addEventListener("click", function () { selectDock(m.id); });
@@ -3902,7 +4247,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     });
     markDock(); paintDet(); paintNotes(); sizeDock();
   }
-  function selectDock(id) { dockSel = id; markDock(); paintDet(); }
+  function selectDock(id) { var m = machineById(id); if (m && isPaused(m) && runningMachines().length) return; dockSel = id; markDock(); paintDet(); }
   function markDock() {
     state.machines.forEach(function (m, i) {
       var on = m.id === dockSel, b = $("dock-m-" + i), c = $("mc-" + i);
@@ -3938,8 +4283,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var m = machineById(dockSel) || state.machines[0];
     if (!m) return;
     var wf = weightFor(m.id);
-    if (!wf) { askBlankCard(m); return; }
-    guardEnded(function () { dockMsg(""); addCoil(m.id, wf.w, null, wf.src); });   // big LOGGED readback + 12 s UNDO on top of the dock
+    if (!wf) { askWeight(m, true); return; }
+    // the card's weight gets the same checks as a typed one (over 6,000 / under 3,000, or 1,500 a half / 1,000 a third)
+    checkCoilWeight(String(wf.w), null, function (msg) { dockMsg(msg, "red"); }, function (w) {
+      guardEnded(function () { dockMsg(""); addCoil(m.id, w, null, wf.src); });   // big LOGGED readback + 12 s UNDO on top of the dock
+    }, splitPcs(wf.split));
   }
   function wtBox() {
     var box = $("wt-ask");
@@ -3980,56 +4328,242 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     bn.addEventListener("click", function () { done(); wtClose(); if (sheetKind) closeSheet(); sheetFresh = true; openSheet("details", m.id); setTimeout(offerCards, 1000); });   // the next draw's card after the card screen closes
     setTimeout(function () { try { bk.focus(); } catch (e) {} }, 50);
   }
-  // job card blank: say so, then ENTER THIS COIL'S WEIGHT, FILL OUT JOB CARD, or CANCEL
-  function askBlankCard(m) {
-    var box = wtBox(), inner = el("div", "wt-box");
-    var h = el("h3", null, "YOUR JOB CARD IS BLANK" + (state.machines.length > 1 ? " · " + m.name.toUpperCase() : "")); h.id = "wt-title"; inner.appendChild(h);
-    inner.appendChild(el("p", "sub", "There is no card weight to log this coil with. Enter this coil's weight, or fill out the job card so every LOG COIL uses card total ÷ coils."));
-    var col = el("div", "wt-col");
-    var bw = el("button", "btn solid", "ENTER THIS COIL'S WEIGHT"); bw.type = "button"; bw.id = "bc-weight";
-    var bc = el("button", "btn", "FILL OUT JOB CARD"); bc.type = "button"; bc.id = "bc-card";
-    var bx = el("button", "btn", "CANCEL"); bx.type = "button"; bx.id = "bc-cancel";
-    col.appendChild(bw); col.appendChild(bc); col.appendChild(bx); inner.appendChild(col);
-    box.appendChild(inner);
-    bw.addEventListener("click", function () { askWeight(m); });
-    bc.addEventListener("click", function () { wtClose(); if (sheetKind) closeSheet(); openSheet("details", m.id); });
-    bx.addEventListener("click", wtClose);
-    box.addEventListener("click", function (e) { if (e.target === box) wtClose(); });
-    box.addEventListener("keydown", function (e) { if (e.key === "Escape") wtClose(); });
-    setTimeout(function () { try { bw.focus(); } catch (e) {} }, 50);
-  }
-  // weight for this coil only (the 3,000 to 6,000 lbs check applies); prefilled with the last coil on this draw
-  function askWeight(m) {
+  // job card blank: LOG COIL opens the one-off weight sheet (type this coil's weight and log it, or fill out the job card)
+  function askBlankCard(m) { askWeight(m, true); }
+  // ONE-OFF WEIGHT: logs this coil only, at the weight typed (the 3,000 to 6,000 lbs checks apply). The box starts empty;
+  // the grey hint is the last coil on this draw. blank = the job card has no weight (LOG COIL on a blank card).
+  function askWeight(m, blank) {
     var box = wtBox();
     var inner = el("div", "wt-box");
-    var h = el("h3", null, "COIL WEIGHT (LBS)" + (state.machines.length > 1 ? " · " + m.name.toUpperCase() : "")); h.id = "wt-title"; inner.appendChild(h);
+    var many = state.machines.length > 1 ? " · " + m.name.toUpperCase() : "";
+    var h = el("h3", null, (blank ? "YOUR JOB CARD IS BLANK" : "LOG A DIFFERENT WEIGHT") + many); h.id = "wt-title"; inner.appendChild(h);
     var lc = lastCoilOn(m.id);
-    inner.appendChild(el("p", "sub", "Logs this coil only." + (lc ? " Filled in with your last coil on " + m.name + "; change it if this one is different." : "")));
-    var inp = input("text", "wt-in", lc ? String(lc.weight) : "", { inputmode: "decimal", placeholder: "Weight (lbs)", autocomplete: "off", enterkeyhint: "done", "aria-label": "Coil weight in lbs" });
+    inner.appendChild(el("p", "sub", blank ? "Type this coil's weight and log it, or fill out the job card so LOG COIL logs card total ÷ coils."
+      : "Logs this coil only. The job card stays the same."));
+    var lab = el("label", "lbl", "Coil weight (lbs)"); lab.setAttribute("for", "wt-in"); inner.appendChild(lab);
+    var inp = input("text", "wt-in", "", { inputmode: "decimal", placeholder: lc ? fmtLb(lc.weight).replace(/,/g, "") : "4580", autocomplete: "off", enterkeyhint: "done", "aria-label": "Coil weight in lbs" });
     inner.appendChild(inp);
     var err = el("p", "err"); err.id = "wt-err"; inner.appendChild(err);
-    var row = el("div", "row2");
+    var col = el("div", "wt-col");
+    var go = el("button", "btn solid", "LOG THIS COIL"); go.type = "button"; go.id = "wt-go";
+    var bc = el("button", "btn", "FILL OUT JOB CARD"); bc.type = "button"; bc.id = "bc-card";
     var cancel = el("button", "btn", "CANCEL"); cancel.type = "button"; cancel.id = "wt-cancel";
-    var go = el("button", "btn solid", "LOG COIL"); go.type = "button"; go.id = "wt-go";
-    row.appendChild(cancel); row.appendChild(go); inner.appendChild(row);
+    col.appendChild(go); col.appendChild(bc); col.appendChild(cancel); inner.appendChild(col);
     box.appendChild(inner); box.hidden = false;
     var close = wtClose;
+    var d = (state.shift.details || {})[m.id];
     var submit = function () {
       checkCoilWeight(inp.value, inp, function (msg) { setText(err, msg); }, function (w) {
         close(); guardEnded(function () { dockMsg(""); addCoil(m.id, w); });
-      });
+      }, splitPcs(d && d.split));
     };
     cancel.addEventListener("click", close);
     go.addEventListener("click", submit);
+    bc.addEventListener("click", function () { wtClose(); if (sheetKind) closeSheet(); openSheet("details", m.id); });
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } if (e.key === "Escape") close(); });
     inp.addEventListener("input", function () { setText(err, ""); });
     box.addEventListener("click", function (e) { if (e.target === box) close(); });
-    setTimeout(function () { try { inp.focus(); inp.select(); } catch (e) {} }, 50);
+    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 50);
   }
   // the readback lives in the dock on the phone, right above the weight box
   (function () { var rb = $("readback"), di = document.querySelector("#dock .dock-inner"); if (rb && di) di.insertBefore(rb, di.firstChild); })();
   window.__onReadback = function () { sizeDock(); };
   $("dock-log").addEventListener("click", dockLog);
+
+  /* ===================== NEW LAYOUT (Dec 12, 2026) =====================
+     Header: menu button, DRAW RATE + the draw you're logging on + run hours, clock. A drawer holds every option, in groups.
+     Two tabs: JOB CARD (draw chips + SWITCH DRAWS, the job card summary, the race numbers) and SETUP (the job card form,
+     right on the page). The dock: LOG COIL + "Log a different weight" on JOB CARD, DONE on SETUP. Every option runs the
+     same code it always did. */
+  var curTab = "card", setupMid = null, setupSnap = null, navOpen = false;
+  function markTabs() {
+    var on = curTab === "setup";
+    $("tab-card-btn").className = "nt-tab" + (on ? "" : " on"); $("tab-card-btn").setAttribute("aria-selected", on ? "false" : "true");
+    $("tab-setup-btn").className = "nt-tab" + (on ? " on" : ""); $("tab-setup-btn").setAttribute("aria-selected", on ? "true" : "false");
+    $("tab-card").hidden = on;
+  }
+  function openSetup(mid, fresh, then) {
+    var m = machineById(mid) || detMachine(); if (!m) return;
+    if (sheetKind) closeSheet();
+    closeNav();
+    if (wz && !$("wizard").hidden) return;
+    if (dockSel !== m.id && !isPaused(m)) { dockSel = m.id; markDock(); }
+    curTab = "setup"; setupMid = m.id;
+    document.documentElement.classList.add("t-setup");
+    $("tab-setup").hidden = false;
+    setupSnap = JSON.stringify((state.shift.details || {})[m.id] || null);
+    setText($("setup-h"), (fresh ? "NEW JOB CARD" : "JOB CARD SETUP") + (state.machines.length > 1 ? " \u00b7 " + m.name.toUpperCase() : ""));
+    renderDetails($("setup-body"), m.id, !!fresh);
+    markTabs(); armGuard(); sizeDock();
+    if (then) then(); else { try { window.scrollTo(0, 0); } catch (e) {} }
+  }
+  // leaving SETUP: same check as closing the card screen always did ("USE THIS CARD FOR THE NEXT COILS?" when it changed)
+  function leaveSetup(after) {
+    if (curTab !== "setup") { if (after) after(); return; }
+    var mid = setupMid, cur = (state.shift.details || {})[mid] || null;
+    var go = function () {
+      curTab = "card"; setupMid = null;
+      document.documentElement.classList.remove("t-setup");
+      $("tab-setup").hidden = true; $("setup-body").textContent = "";
+      save(); paintDet(); paintNotes(); markTabs(); tick(); sizeDock();
+      try { window.scrollTo(0, 0); } catch (e) {}
+      if (after) after();
+    };
+    if (cur && JSON.stringify(cur) !== setupSnap) { dataConfirm(function () { return detSummary(mid); }, go, function () {}); return; }
+    go();
+  }
+  $("tab-card-btn").addEventListener("click", function () { leaveSetup(); });
+  $("tab-setup-btn").addEventListener("click", function () { if (curTab !== "setup") openSetup(dockSel); });
+  $("dock-done").addEventListener("click", function () { leaveSetup(); });
+  $("dock-other").addEventListener("click", function () { var m = machineById(dockSel) || state.machines[0]; if (m) askWeight(m, false); });
+  $("nt-jc").addEventListener("click", function () { openSetup(dockSel); });
+  $("nt-more").addEventListener("click", function () { setView(isSimple() ? "full" : "simple"); });
+  function paintMore() { var simple = isSimple(); setText($("nt-more"), simple ? "More numbers" : "Fewer numbers"); $("nt-more").setAttribute("aria-expanded", simple ? "false" : "true"); }
+
+  // the job card summary on the JOB CARD tab
+  function paintJc() {
+    var b = $("nt-jc"); if (!b) return;
+    var m = detMachine(), d = m ? (state.shift.details || {})[m.id] : null;
+    b.textContent = "";
+    var hd = el("div", "jc-h"); hd.appendChild(el("span", null, "JOB CARD" + (m && state.machines.length > 1 ? " \u00b7 " + m.name.toUpperCase() : ""))); hd.appendChild(el("span", null, "EDIT \u203a"));
+    b.appendChild(hd);
+    if (!d) { b.appendChild(el("p", "jc-empty", "Blank. Tap to fill it out, or LOG COIL and type the weight.")); b.setAttribute("aria-label", "Job card is blank. Tap to fill it out."); return; }
+    var dl = el("dl"), row = function (k, v) { if (!v) return; dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); };
+    var pr = cardProgress(m.id);
+    var prT = pr ? pr.t : "";
+    [" \u00b7 card " + d.card, " from card " + d.card, " on card " + d.card].forEach(function (x) { if (prT.slice(-x.length) === x) prT = prT.slice(0, -x.length); });
+    row("Card #", d.card ? d.card + (prT ? " \u00b7 " + prT : "") : "");
+    var q = function (v) { return v ? v + (/^\.?\d/.test(v) && !/"$/.test(v) ? '"' : "") : ""; };
+    var ra = reductionFor(d);
+    row("Size", d.size || d.start ? (d.start ? q(d.start) + " \u2192 " : "") + q(d.size) + (ra != null ? " (" + ra + "% RA)" : "") : "");
+    row("Grade", d.grade); row("Customer", d.cust);
+    row("Pass", passOf(d.tags).join(" + "));
+    row("Conditions", (d.tags || []).filter(function (t) { return PASSES.indexOf(t) < 0; }).join(" + "));
+    row("Packaging", packShown(d));
+    var wf = weightFor(m.id);
+    row("Logs", wf ? fmtLb(wf.w) + " lbs a tap" + (d.total && d.coils ? " (" + fmtLb(d.total) + " \u00f7 " + d.coils + ")" : "") + (wf.split ? " \u00b7 " + SPLITS[wf.split].txt + " coil" : "") : "no weight yet");
+    row("Note", d.note ? d.note + " (next coil)" : "");
+    b.appendChild(dl);
+    b.setAttribute("aria-label", "Job card" + (m ? " on " + m.name : "") + ". Tap to edit.");
+  }
+  // header line: the draw you're logging on + run hours so far / for the shift (+ operator)
+  function hrs(ms) { return (Math.round(ms / 360000) / 10).toFixed(1); }
+  function paintHead(r) {
+    var m = detMachine(), bits = [];
+    if (m) bits.push(m.name);
+    if (r && r.workedTotalMs != null) bits.push(r.phase === "before" ? "starts " + fmtClock(r.start) + " \u00b7 " + hrs(r.workedTotalMs) + " run hrs"
+      : hrs(r.workedSoFarMs || 0) + " of " + hrs(r.workedTotalMs) + " run hrs");
+    if (state.shift.operator) bits.push(state.shift.operator);
+    setText($("nt-sub"), bits.join(" \u00b7 "));
+    var run = runningMachines().length, all = state.machines.length, paused = state.machines.filter(isPaused);
+    setText($("nt-runcap"), paused.length ? run + " of " + all + " draws running \u00b7 " + paused.map(function (x) { return x.name; }).join(", ") + " paused" : "");
+  }
+
+  /* ---- SWITCH DRAWS: start or pause a draw mid-shift. At least one keeps running. Coils, downtime and job cards stay. ---- */
+  function toggleDraw(m) {
+    m.off = m.off || [];
+    var now = iso(Date.now());
+    if (isPaused(m)) {
+      var lo = m.off[m.off.length - 1];
+      if (Date.now() - Date.parse(lo.startAt) < 60000) m.off.pop(); else lo.endAt = now;   // tapped by mistake: no pause on record
+    } else {
+      if (runningMachines().length <= 1) return "At least one draw has to keep running.";
+      m.off.push({ startAt: now, endAt: null });
+    }
+    m.off = cleanOff(m.off);
+    save(); buildDock(); tick();
+    return "";
+  }
+  function openSwitch() {
+    closeNav();
+    var box = wtBox(), inner = el("div", "wt-box");
+    var h = el("h3", null, "SWITCH DRAWS"); h.id = "wt-title"; inner.appendChild(h);
+    inner.appendChild(el("p", "sub", "Tap a draw to start or pause it. The shift keeps going, and every logged coil and job card stays on its draw."));
+    var list = el("div", "sw-list"); list.id = "sw-list"; inner.appendChild(list);
+    var err = el("p", "err"); err.id = "sw-err"; inner.appendChild(err);
+    var paint = function () {
+      list.textContent = "";
+      state.machines.forEach(function (m, i) {
+        var p = isPaused(m), b = el("button", "sw-row" + (p ? "" : " on")); b.type = "button"; b.id = "sw-" + i;
+        b.setAttribute("aria-pressed", p ? "false" : "true");
+        b.appendChild(el("span", "sw-name", m.name));
+        b.appendChild(el("span", "sw-state", p ? "PAUSED" : "RUNNING"));
+        b.addEventListener("click", function () { setText(err, toggleDraw(m)); paint(); });
+        list.appendChild(b);
+      });
+    };
+    paint();
+    inner.appendChild(el("p", "sub sw-meta", "Running a draw that isn't set up? Add it in SHIFT SETUP."));
+    var col = el("div", "wt-col");
+    var su = el("button", "btn", "SHIFT SETUP"); su.type = "button"; su.id = "sw-setup";
+    var dn = el("button", "btn solid", "DONE"); dn.type = "button"; dn.id = "sw-done";
+    col.appendChild(dn); col.appendChild(su); inner.appendChild(col); box.appendChild(inner);
+    dn.addEventListener("click", wtClose);
+    su.addEventListener("click", function () { wtClose(); openShiftSetup(); });
+    box.addEventListener("click", function (e) { if (e.target === box) wtClose(); });
+    box.addEventListener("keydown", function (e) { if (e.key === "Escape") wtClose(); });
+    setTimeout(function () { try { dn.focus(); } catch (e) {} }, 50);
+  }
+  $("sw-open").addEventListener("click", openSwitch);
+  function openShiftSetup() { leaveSetup(function () { if (sheetKind) closeSheet(); openWizard(true); }); }
+
+  /* ---- the drawer ---- */
+  function navGroups() {
+    var s = state.shift, run = runningMachines().length;
+    return [
+      ["Shift & Machines", [
+        ["nav-setup", "Shift Setup", fmtHHMM(s.start) + "\u2013" + fmtHHMM(s.end), openShiftSetup],
+        ["nav-switch", "Switch Active Draws", run + " of " + state.machines.length + " running", openSwitch],
+        ["nav-new", "New Shift", "", function () { leaveSetup(askNewShift); }, "warn"]]],
+      ["Job Card & Weight", [
+        ["nav-card", "Job Card Setup", "", function () { openSetup(dockSel); }],
+        ["nav-pack", "Packaging Options", "", function () { openSetup(dockSel, false, function () { var p = $("det-pkg"); if (p) try { p.scrollIntoView({ block: "start" }); } catch (e) {} }); }],
+        ["nav-oneoff", "Log One-Off Weight", "", function () { leaveSetup(function () { var m = machineById(dockSel) || state.machines[0]; if (m) askWeight(m, false); }); }]]],
+      ["Look Back", [
+        ["nav-rc", "Recent Coils", coilsWord(coilsSum(state.coils)), function () { leaveSetup(function () { $("rc-open").click(); }); }],
+        ["nav-dt", "Downtime", "", function () { leaveSetup(function () { $("dt-open").click(); }); }],
+        ["nav-hist", "Past Shifts", "", function () { leaveSetup(openHist); }]]],
+      ["Tools", [
+        ["nav-lookup", "Job Lookup", "", function () { leaveSetup(openLookup); }],
+        ["nav-calc", "Calculator", "", function () { leaveSetup(cmOpen); }],
+        ["nav-scan", "Scan Sheet", "", function () { leaveSetup(function () { $("scan-link").click(); }); }],
+        ["nav-pay", "Paycheck Estimate", "", function () { leaveSetup(openPay); }],
+        ["nav-notes", "Day Notes", (state.shift.dayNotes || "").trim() ? "\u2713" : "", function () { leaveSetup(function () { openSheet("notes"); }); }]]],
+      ["Data", [
+        ["nav-adv", "Advanced", "", function () { leaveSetup(function () { setView("full"); if (!advOpen) $("adv-toggle").click(); try { $("adv-toggle").scrollIntoView({ block: "start" }); } catch (e) {} }); }],
+        ["nav-csv", "Download CSV", "", function () { download(fileBase() + ".csv", exportCSV(), "text/csv"); }],
+        ["nav-ml", "Send to Master Log", "", function () { leaveSetup(function () { $("btn-ml").click(); }); }]]]
+    ];
+  }
+  function renderNav() {
+    var body = $("dr-body"); body.textContent = "";
+    navGroups().forEach(function (g) {
+      var grp = el("div", "dr-grp"); grp.setAttribute("role", "group");
+      var gh = el("p", "dr-gh", g[0]); gh.id = "dr-g-" + g[0].replace(/[^a-z]/gi, "").toLowerCase(); grp.setAttribute("aria-labelledby", gh.id); grp.appendChild(gh);
+      g[1].forEach(function (it) {
+        var b = el("button", "dr-item" + (it[4] ? " " + it[4] : "")); b.type = "button"; b.id = it[0];
+        b.appendChild(el("span", null, it[1])); if (it[2]) b.appendChild(el("small", null, it[2]));
+        b.addEventListener("click", function () { closeNav(); it[3](); });
+        grp.appendChild(b);
+      });
+      body.appendChild(grp);
+    });
+  }
+  function openNav() {
+    renderNav(); navOpen = true;
+    $("drawer").className = "drawer open"; $("drawer").setAttribute("aria-hidden", "false"); $("nav-scrim").hidden = false;
+    $("nav-open").setAttribute("aria-expanded", "true"); armGuard();
+    try { $("nav-close").focus(); } catch (e) {}
+  }
+  function closeNav() {
+    if (!navOpen) return; navOpen = false;
+    $("drawer").className = "drawer"; $("drawer").setAttribute("aria-hidden", "true"); $("nav-scrim").hidden = true;
+    $("nav-open").setAttribute("aria-expanded", "false");
+  }
+  $("nav-open").addEventListener("click", openNav);
+  $("nav-close").addEventListener("click", function () { closeNav(); try { $("nav-open").focus(); } catch (e) {} });
+  $("nav-scrim").addEventListener("click", closeNav);
+  document.addEventListener("keydown", function (e) { if (navOpen && e.key === "Escape") { e.preventDefault(); closeNav(); } });
   window.addEventListener("resize", sizeDock);
 
 
@@ -4241,7 +4775,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       : (s.breakTotalMin > 0 ? [{ start: "", minutes: bm.length ? Math.round((bm[0][1] - bm[0][0]) / 60000 * 10) / 10 : s.breakTotalMin }] : []);
     var slots = [];
     st.machines.forEach(function (m, i) {
-      var mr = r.machines[i] || {}, downMs = done ? (mr.downMs || 0) : (m.needRate > 0 ? (mr.downSoFarLb || 0) / m.needRate * H : 0);
+      // run hours leave out downtime and the time the draw was paused (SWITCH DRAWS)
+      var mr = r.machines[i] || {}, downMs = done ? (mr.downMs || 0) + (mr.offMs || 0) : (mr.downSoFarMs || 0) + (mr.offSoFarMs || 0);
       var seg = { machine: mlName(m), draw: machineDraw(m), from: clockOf(s.start), to: clockOf(s.end), goal: isNum(m.needRate) ? m.needRate : null,
         run_hours: r.workedTotalMs != null ? mlR(Math.min(24, Math.max(0, (span - downMs) / H)), 2) : null,
         goal_lbs: mr.target != null ? mlR(Math.max(0, done ? mr.target : mr.paceCar), 0) : null };
@@ -4272,10 +4807,17 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       downtime.push({ machine: name, draw: m ? machineDraw(m) : null, start: "", end: "", minutes: mlR(Math.min(1440, c.downtimeMin), 1), reason: str(c.downtimeReason || "", 300) });
       problems.push(name + ": " + mlR(c.downtimeMin, 0) + " min down" + (c.downtimeReason ? ", " + c.downtimeReason : ""));
     });
+    st.machines.forEach(function (m) {              // SWITCH DRAWS: when each draw was paused (its coils are all still in the log)
+      (m.off || []).forEach(function (o) {
+        var a = Date.parse(o.startAt), b = o.endAt ? Date.parse(o.endAt) : null;
+        problems.push(mlName(m) + ": paused " + mlClock(a) + " to " + (b ? mlClock(b) : "the end of the shift (still paused)") + " (switched draws; not downtime)");
+      });
+    });
+    if (r.targetSet) problems.push("Day target set by hand: " + fmtInt(r.targetSet) + " lbs (calculated " + fmtInt(r.calcTarget) + " lbs); goals are scaled to it.");
     if (st.machines.length > 2) problems.push("Ran " + st.machines.length + " machines; " + (st.machines.length === 3 ? "machine 3 is" : "machines 3 to " + st.machines.length + " are") + " listed under machine slot 2.");
     if (!done) problems.push("Sent before the shift ended (" + fmtClock(now) + "); goals are as of then.");
     var minDown = Infinity; r.machines.forEach(function (mr, i) {
-      var m = st.machines[i]; var dm = done ? (mr.downMs || 0) : (m.needRate > 0 ? (mr.downSoFarLb || 0) / m.needRate * H : 0); minDown = Math.min(minDown, dm);
+      var dm = done ? (mr.downMs || 0) + (mr.offMs || 0) : (mr.downSoFarMs || 0) + (mr.offSoFarMs || 0); minDown = Math.min(minDown, dm);
     });
     if (!isFinite(minDown)) minDown = 0;
     var net = r.workedTotalMs != null ? Math.max(0, (span - minDown) / H) : null;
@@ -4285,7 +4827,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       shift: { date: s.date, operator: str(s.operator || "", 60), shift: "", start: clockOf(s.start), end: clockOf(s.end) },
       breaks: breaks, machines: slots, coils: coils, downtime: downtime.slice(0, ML_DT_MAX),
       totals: { total_lbs: mlR(r.lbsRan, 1), net_hours: net != null ? mlR(Math.min(24, net), 2) : null, goal_lbs: goalLbs != null ? mlR(Math.max(0, goalLbs), 0) : null,
-        goal_lbhr: r.rateSum != null ? mlR(r.rateSum, 2) : null, avg_lbhr: net > 0 ? mlR(r.lbsRan / net, 1) : null,
+        goal_lbhr: r.effRateSum != null ? mlR(r.effRateSum, 2) : r.rateSum != null ? mlR(r.rateSum, 2) : null, avg_lbhr: net > 0 ? mlR(r.lbsRan / net, 1) : null,
         goal_met: done && r.target != null ? r.lbsRan >= r.target : null },
       problems: problems.slice(0, 40).map(function (p) { return p.slice(0, 300); }), maintenance: "", day_notes: str(s.dayNotes || "", 2000), under_goal: underGoalOf(s.dayNotes),
       raw: { source: "tracker", page: location.pathname, complete: done, phase: r.phase, sent_at: iso(now),

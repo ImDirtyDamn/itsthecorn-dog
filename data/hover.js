@@ -100,7 +100,7 @@
   add("shape", "Shape", "Round or shaped draw, as picked on the coil row.");
   add("draft % (area)", "Draft % (area)", "How much the cross-section area shrank: (start\u00b2 \u2212 finish\u00b2) \u00f7 start\u00b2.");
   add("draft % (diameter)", "Draft % (diameter)", "How much the diameter shrank: (start \u2212 finish) \u00f7 start.");
-  add("condition", "Condition", "Run conditions the operator tagged on the coil (Grease, Shape change, Stainless, Other).");
+  add("condition", "Condition", "Run conditions the operator tagged on the coil (Grease, Shape change, Stainless, Dead-cast no-helix, Other), and First pass / Second pass.");
   add("coil weight (lbs)", "Coil weight", "The weight written on the coil row.");
   add("break min", "Break minutes", "Break time logged on the shift.");
   add("rows", "Rows", "Number of rows in the group. Each coil on a log is one row.");
