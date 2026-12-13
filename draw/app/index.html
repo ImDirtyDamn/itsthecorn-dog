@@ -719,6 +719,12 @@
   .nt-jc dt { color: var(--fg-dim); }
   .nt-jc dd { margin: 0; color: var(--white); overflow-wrap: anywhere; }
   .nt-jc .jc-empty { color: var(--white); margin: 0; }
+  .nt-jcw { margin: 0.75rem 0 0; background: var(--panel); border: 1px solid var(--fg-dim); border-radius: 3px; }
+  .nt-jcw .nt-jc { margin: 0; border: 0; background: transparent; }
+  .jc-act { padding: 0 0.8rem 0.75rem; }
+  .jc-act[hidden] { display: none; }
+  .jc-new { display: block; width: 100%; min-height: 3rem; border: 2px solid var(--amber); color: var(--amber); background: transparent;
+            font-weight: 700; letter-spacing: 0.08em; }
   .nt-more { display: block; margin: 0.75rem auto 0; }
   .nt-setup { margin-top: 0.75rem; }
   .nt-h { color: var(--amber); font-size: 1rem; letter-spacing: 0.12em; margin: 0.25rem 0 0.5rem; }
@@ -844,7 +850,12 @@
         <button type="button" class="btn small nt-switch" id="sw-open" aria-haspopup="dialog">SWITCH DRAWS</button>
       </div>
       <p class="nt-runcap sub" id="nt-runcap"></p>
-      <button type="button" class="nt-jc" id="nt-jc" aria-label="Job card"></button>
+      <div class="nt-jcw" id="nt-jcw">
+        <button type="button" class="nt-jc" id="nt-jc" aria-label="Job card"></button>
+        <div class="jc-act" id="jc-act" hidden>
+          <button type="button" class="btn jc-new" id="jc-new">FINISH CARD / NEW CARD</button>
+        </div>
+      </div>
     </section>
     <section id="tab-setup" class="nt-keep nt-setup" role="tabpanel" aria-labelledby="tab-setup-btn" hidden>
       <h2 class="nt-h" id="setup-h">JOB CARD SETUP</h2>
@@ -3928,7 +3939,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var clr = el("button", "btn warn sh-btn", "CLEAR CARD"); clr.type = "button"; clr.id = "det-clear";
     clr.addEventListener("click", function () { if (state.shift.details) delete state.shift.details[m.id]; save(); paintDet(); renderDetails(body, m.id); });
     body.appendChild(clr);
-    body.appendChild(el("p", "sh-sub", "Starting the next job? Tap NEW CARD. Already logged a coil? Fix it in RECENT COILS. NEW SHIFT clears the card."));
+    body.appendChild(el("p", "sh-sub", "Starting the next job? Tap CLEAR CARD here, or FINISH CARD / NEW CARD on the Job card tab. Already logged a coil? Fix it in RECENT COILS. NEW SHIFT clears the card."));
   }
   /* ---------- PRIOR NOTES: earlier runs of the same job (size + grade + area reduction) ----------
      Card #s never repeat (like a PO), so earlier runs are matched on what does: finish size, start size, grade and
@@ -4417,6 +4428,16 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   $("dock-done").addEventListener("click", function () { leaveSetup(); });
   $("dock-other").addEventListener("click", function () { var m = machineById(dockSel) || state.machines[0]; if (m) askWeight(m, false); });
   $("nt-jc").addEventListener("click", function () { openSetup(dockSel); });
+  // FINISH CARD / NEW CARD: under the active job card. Asks first, then clears only that draw's card and opens SETUP for the next one.
+  $("jc-new").addEventListener("click", function () {
+    var m = detMachine(), d = m ? (state.shift.details || {})[m.id] : null; if (!m || !d) return;
+    var q = "Finish " + (d.card ? "card #" + d.card : "this card") + " and start a new card on " + m.name + "? Coils already logged stay in your shift.";
+    askConfirm(q, "Start new card", "Cancel", function () {
+      if (state.shift.details) delete state.shift.details[m.id];
+      save(); paintDet(); paintNotes(); tick();
+      openSetup(m.id, true);
+    }, function () {}, function () {}, true);
+  });
   $("nt-more").addEventListener("click", function () { setView(isSimple() ? "full" : "simple"); });
   function paintMore() { var simple = isSimple(); setText($("nt-more"), simple ? "More numbers" : "Fewer numbers"); $("nt-more").setAttribute("aria-expanded", simple ? "false" : "true"); }
 
@@ -4424,6 +4445,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   function paintJc() {
     var b = $("nt-jc"); if (!b) return;
     var m = detMachine(), d = m ? (state.shift.details || {})[m.id] : null;
+    var act = $("jc-act"); if (act) act.hidden = !d;
     b.textContent = "";
     var hd = el("div", "jc-h"); hd.appendChild(el("span", null, "JOB CARD" + (m && state.machines.length > 1 ? " \u00b7 " + m.name.toUpperCase() : ""))); hd.appendChild(el("span", null, "EDIT \u203a"));
     b.appendChild(hd);
