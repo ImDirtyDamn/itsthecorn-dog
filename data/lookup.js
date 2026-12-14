@@ -177,14 +177,14 @@
       runs.forEach(function (r, i) {
         var more = [];
         if (r.notes && r.notes.length) more.push('<b>Coil notes</b>' + r.notes.map(function (n) { return '<span class="jl-li">' + esc(n) + '</span>'; }).join(""));
-        if (r.day_notes) more.push('<b>Day notes</b><span class="jl-li">' + esc(r.day_notes) + '</span>');
+        if (r.day_notes && !opts.coilNotesOnly) more.push('<b>Day notes</b><span class="jl-li">' + esc(r.day_notes) + '</span>');   // coilNotesOnly (operator app): coil notes only
         if (r.tags && r.tags.length) more.push('<b>Conditions</b><span class="jl-li">' + esc(r.tags.join(" + ")) + '</span>');
         if (r.parts && r.parts.length) more.push('<b>Part #</b><span class="jl-li">' + esc(r.parts.join(", ")) + '</span>');
         if (r.match === "close") more.push('<span class="jl-li dim">Close match: a similar area reduction' + (r.reduction != null && target != null ? " (" + r.reduction + "% vs " + target + "%)" : "") + ', not the same size.</span>');
-        if (!more.length) more.push('<span class="jl-li dim">No notes were typed for this run.</span>');
+        if (!more.length) more.push('<span class="jl-li dim">' + (opts.coilNotesOnly ? "No coil notes yet." : "No notes were typed for this run.") + '</span>');
         out += '<button type="button" class="jl-card" data-k="r' + i + '"><span class="jl-l1"><b>' + esc(day(r.date)) + (r.draws && r.draws.length ? " \u00b7 Draw " + r.draws.join(", ") : "") + '</b><span>' + esc(r.operator) + '</span></span>' +
           '<span class="jl-l2">' + esc(spec(r)) + '</span>' + (matchText(r, target) ? '<span class="jl-tag2">' + esc(matchText(r, target).toUpperCase()) + '</span>' : "") +
-          '<span class="jl-l3">' + (Math.round(r.coils * 10) / 10) + " coil" + (r.coils === 1 ? "" : "s") + " \u00b7 " + lb(r.lbs) + " lbs" + ((r.notes && r.notes.length) || r.day_notes ? " \u00b7 NOTES" : "") + (r.tags && r.tags.length ? " \u00b7 " + esc(r.tags.join(" + ")) : "") + '</span>' +
+          '<span class="jl-l3">' + (Math.round(r.coils * 10) / 10) + " coil" + (r.coils === 1 ? "" : "s") + " \u00b7 " + lb(r.lbs) + " lbs" + ((r.notes && r.notes.length) || (r.day_notes && !opts.coilNotesOnly) ? " \u00b7 NOTES" : "") + (r.tags && r.tags.length ? " \u00b7 " + esc(r.tags.join(" + ")) : "") + '</span>' +
           '<span class="jl-more" hidden>' + more.join("") + '</span></button>';
       });
       box.innerHTML = out;

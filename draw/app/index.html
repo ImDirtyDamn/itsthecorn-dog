@@ -3580,7 +3580,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (!window.JobLookup) { body.appendChild(el("p", "sh-sub", "Job Lookup didn't load. Open the tracker once with signal.")); return; }
     var m = detMachine(), d = m ? (state.shift.details || {})[m.id] || {} : {};
     var host = el("div"); body.appendChild(host);
-    JobLookup.mount(host, { needCode: true, canTip: true, prefill: { size: d.size || "", grade: d.grade || "", start: d.start || "", shape: d.size || d.start || d.shape ? (d.shape === "shape" ? "shape" : "round") : "", red: d.shape === "shape" && d.red != null ? String(d.red) : "", machine: m ? m.name : "" } });
+    JobLookup.mount(host, { needCode: true, canTip: true, coilNotesOnly: true, prefill: { size: d.size || "", grade: d.grade || "", start: d.start || "", shape: d.size || d.start || d.shape ? (d.shape === "shape" ? "shape" : "round") : "", red: d.shape === "shape" && d.red != null ? String(d.red) : "", machine: m ? m.name : "" } });
   }
   $("lookup-open").addEventListener("click", openLookup);
 
@@ -3954,7 +3954,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
      Round and shape draws are never mixed. Inside a group: closest reduction, then newest.
      Sources: this device's PAST SHIFTS (7 days) and this shift, always, so it works with no signal and in the offline
      tablet file; plus the master log through JOB LOOKUP's search (GET /search, crew code, read only) when there is
-     signal and a crew code: coil notes, that shift's day notes / under-goal line, and job tips. The popup shows once per
+     signal and a crew code: coil notes only (Dec 14, 2026, Daniel: not that shift's day notes / under-goal line, and not job tips). The popup shows once per
      size/grade combo per card screen; CHECK FOR PRIOR NOTES shows it again any time, or says there are none. */
   var pnOpen = false, PN_WAIT = 1200, PN_NEAR = 5;
   var PN_TIER = { 1: "SAME JOB: SAME SIZES + GRADE", 2: "SAME FINISH SIZE + GRADE", 3: "CLOSE REDUCTION, SAME GRADE" };
@@ -3992,7 +3992,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   // runs from one saved shift (this device): one per finish x start x grade x shape, with their coil notes
   function pnFromShift(st, q, src) {
     var ms = {}; (st.machines || []).forEach(function (m) { ms[m.id] = m.name; });
-    var dd = pnSplitDay(st.shift && st.shift.dayNotes), runs = {}, out = [];
+    var runs = {}, out = [];   // Dec 14, 2026 (Daniel): only coil notes; the shift's day notes are not shown as prior notes
     (st.coils || []).forEach(function (c) {
       var shape = c.shape === "shape" ? "shape" : "round", fi = sizeInch(c.size), si = sizeInch(c.startSize);
       var r0 = { grade: c.grade, shape: shape, fi: fi, si: si, red: shape === "shape" ? (c.red != null ? +c.red : null) : reductionPct(c.size, c.startSize) };
@@ -4000,7 +4000,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var k = [fi, si, pnGk(c.grade), shape].join("|"), r = runs[k];
       if (!r) {
         r = runs[k] = { key: mlBase(st), date: st.shift && st.shift.date || "", operator: str((st.shift && st.shift.operator) || "", 60), machines: [], coils: 0, list: [],
-          finish: c.size || "", start: c.startSize || "", grade: gradeNorm(c.grade), shape: shape, red: r0.red, tier: t, notes: [], day: dd.day, why: dd.why, tip: "", src: src };
+          finish: c.size || "", start: c.startSize || "", grade: gradeNorm(c.grade), shape: shape, red: r0.red, tier: t, notes: [], src: src };
         out.push(r);
       }
       r.list.push(c);
@@ -4050,21 +4050,15 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       (sv.runs || []).forEach(function (r) {
         var x = { grade: r.grade, shape: r.shape, fi: sizeInch(r.finish), si: sizeInch(r.start_size), red: r.reduction != null ? +r.reduction : null };
         var t = pnTier(q, x); if (!t) return;
-        var dd = pnSplitDay(r.day_notes);
         all.push({ key: String(r.log_id || "").replace(/-v\d+$/, ""), date: r.date || "", shift: r.shift || "", operator: r.operator || "", machines: (r.draws || []).map(function (d) { return "Draw " + d; }),
-          coils: r.coils || 0, finish: r.finish || "", start: r.start_size || "", grade: r.grade || "", shape: x.shape, red: x.red, tier: t, notes: r.notes || [], day: dd.day, why: dd.why, tip: "", src: "log" });
+          coils: r.coils || 0, finish: r.finish || "", start: r.start_size || "", grade: r.grade || "", shape: x.shape, red: x.red, tier: t, notes: (r.notes || []).map(function (n) { return trim(n); }).filter(Boolean), src: "log" });
       });
-      (sv.tips || []).forEach(function (tp) {
-        var x = { grade: tp.grade, shape: tp.shape, fi: sizeInch(tp.finish), si: sizeInch(tp.start_size), red: tp.reduction != null ? +tp.reduction : null };
-        var t = pnTier(q, x); if (!t) return;
-        all.push({ key: "tip:" + tp.id, date: tp.date || "", shift: "", operator: tp.operator || "", machines: tp.machine ? [tp.machine] : [], coils: 0,
-          finish: tp.finish || "", start: tp.start_size || "", grade: tp.grade || "", shape: x.shape, red: x.red, tier: t, notes: [], day: "", why: [], tip: tp.tip || "", src: "tip" });
-      });
+      // job tips are not coil notes, so PRIOR NOTES leaves them out (they stay in JOB LOOKUP)
       var have = {}; all.forEach(function (r) { have[r.key] = 1; });
       local.forEach(function (r) { if (r.src === "now" || !have[r.key]) all.push(r); });
       var dist = function (r) { return q.red != null && r.red != null ? Math.abs(r.red - q.red) : 1e9; };
       all.sort(function (a, b) { return a.tier - b.tier || (b.src === "now") - (a.src === "now") || dist(a) - dist(b) || String(b.date).localeCompare(String(a.date)); });
-      var noted = all.filter(function (r) { return r.notes.length || r.day || r.why.length || r.tip; });
+      var noted = all.filter(function (r) { return r.notes.length; });
       return { q: q, runs: all.filter(function (r) { return r.src !== "tip"; }), noted: noted, skip: sv.skip || "" };
     });
   }
@@ -4079,7 +4073,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var box = wtBox(), inner = el("div", "wt-box pn-box"), q = res.q; pnOpen = true;
     var h = el("h3", null, "NOTES FROM BEFORE"); h.id = "wt-title"; inner.appendChild(h);
     inner.appendChild(el("p", "pn-q", pnQText(q)));
-    inner.appendChild(el("p", "sub", res.noted.length + (res.noted.length === 1 ? " earlier run or tip" : " earlier runs and tips") + " with notes, best match first." + pnSkipText(res.skip)));
+    inner.appendChild(el("p", "sub", res.noted.length ? res.noted.length + (res.noted.length === 1 ? " earlier run" : " earlier runs") + " with coil notes, best match first." + pnSkipText(res.skip) : "No coil notes yet." + pnSkipText(res.skip)));
     var list = el("div", "pn-list"), last = 0; list.id = "pn-list";
     res.noted.forEach(function (r) {
       if (r.tier !== last) { last = r.tier; var gh = el("p", "pn-group t" + r.tier, PN_TIER[r.tier] + (r.tier === 3 ? " (\u00b1" + PN_NEAR + " pts)" : "")); list.appendChild(gh); }
@@ -4087,15 +4081,12 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var job = [r.start && r.finish ? r.start + " to " + r.finish : r.finish, r.grade, r.red != null ? r.red + "%" + (q.red != null && r.tier !== 1 ? " (yours " + q.red + "%)" : "") : ""].filter(Boolean).join(" \u00b7 ");
       var head = [r.src === "now" ? "THIS SHIFT" : pnDay(r.date), r.shift ? r.shift + " shift" : "", r.operator, (r.machines || []).join(" + "), r.coils ? fmtCoils(r.coils) + (r.coils === 1 ? " coil" : " coils") : ""].filter(Boolean).join(" \u00b7 ");
       it.appendChild(el("p", "pn-head", head)); it.appendChild(el("p", "pn-job", job));
-      var texts = r.tip ? [r.tip] : r.notes;
-      texts.forEach(function (n) {
-        var row = el("div", "pn-note"); row.appendChild(el("p", "pn-text", (r.tip ? "Job tip: " : "") + n));
+      r.notes.forEach(function (n) {
+        var row = el("div", "pn-note"); row.appendChild(el("p", "pn-text", n));
         if (useNote) { var u = el("button", "btn pn-use", "USE ON THIS CARD"); u.type = "button"; u.addEventListener("click", function () { useNote(n); setText(u, "ADDED TO NOTE"); u.disabled = true; }); row.appendChild(u); }
         it.appendChild(row);
       });
-      if (r.why.length) it.appendChild(el("p", "pn-shift", "Under goal that shift: " + r.why.join(", ")));
-      if (r.day) it.appendChild(el("p", "pn-shift", "That shift's day notes: " + r.day));
-      it.appendChild(el("p", "pn-src", r.src === "log" ? "Master log" : r.src === "tip" ? "Job tip (master log)" : r.src === "now" ? "This shift, this device" : "This device (past shifts)"));
+      it.appendChild(el("p", "pn-src", r.src === "log" ? "Master log" : r.src === "now" ? "This shift, this device" : "This device (past shifts)"));
       list.appendChild(it);
     });
     inner.appendChild(list);
@@ -4122,10 +4113,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         if (my !== seq || pnQuery(get()).key !== q.key || (sheetKind !== "details" && curTab !== "setup")) return;   // the card changed or the screen closed meanwhile
         if (res.noted.length) {
           var best = res.noted[0].tier;
-          setText(msg, res.noted.length + " with notes (best: " + PN_TIER[best].toLowerCase() + "). Tap CHECK FOR PRIOR NOTES to see them again."); setCls(msg, "pn-msg found");
+          setText(msg, res.noted.length + " with coil notes (best: " + PN_TIER[best].toLowerCase() + "). Tap CHECK FOR PRIOR NOTES to see them again."); setCls(msg, "pn-msg found");
           pnShow(res, useNote);
         } else {
-          setText(msg, (res.runs.length ? res.runs.length + (res.runs.length === 1 ? " earlier run" : " earlier runs") + " of " + pnQText(q) + ", no notes." : "No earlier runs of " + pnQText(q) + " with notes.") + pnSkipText(res.skip)); setCls(msg, "pn-msg");
+          setText(msg, "No coil notes yet." + pnSkipText(res.skip)); setCls(msg, "pn-msg");
+          if (manual) pnShow(res, useNote);
         }
       });
     };
