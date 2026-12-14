@@ -127,7 +127,7 @@
   /* section titles */
   var HEAD = {
     "needs a look": "Shifts and notes worth a second look, found by fixed rules on the numbers (no AI): misses with no reason, repeat downtime or repeat reasons (3+ times), an operator under goal on 3+ shifts, a Draw under 90% of goal, shifts sent unfinished, possible duplicates, and maintenance notes. Tap a shift to open it.",
-    "top downtime": "Downtime hours grouped by the reason written, biggest first. The percent is that reason \u00f7 all downtime hours. \u201cNo reason written\u201d means the operator logged only a shift total.",
+    "top downtime": "Downtime hours grouped by the reason written, biggest first. The percent is that reason \u00f7 all downtime hours. \u201cNo reason given\u201d covers downtime where no reason was typed and downtime logged only as a shift total.",
     "daily output": "Pounds per day from every shift dated that day, with shifts and coils. Each bar is sized against the biggest day in the period.",
     "by draw": "Each Draw (1 to 9) on its own. Lb/hr is per machine, so Draws run together as a pair each show their own share. % goal only counts shifts that had a goal rate on that Draw.",
     "by operator": "Each operator or crew on its own. Lb/hr and % goal use the same rules as the summary tiles.",

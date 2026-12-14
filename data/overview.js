@@ -126,9 +126,9 @@
     if (M.downReasons.length) {
       var mx = M.downReasons[0].v, shown = M.downReasons.slice(0, 8);
       h += '<div class="lbl ovl">Downtime by reason</div>' + shown.map(function (x, i) {
-        var lbl = x.label === "Not broken out" ? "No reason written (logged as a shift total)" : x.label;
+        var lbl = x.label;
         var dtip = lbl + "\n" + C.n1(x.v / 60) + " hr \u00b7 " + Math.round(x.v / S.downMin * 100) + "% of all downtime",
-          dwhy = "Downtime hours logged with this reason in the period, ranked largest first (#" + (i + 1) + "). The percent is this reason \u00f7 all downtime hours." + (x.label === "Not broken out" ? " The operator gave only a shift total, no reason." : "") + " The bar is sized against the biggest reason.";
+          dwhy = "Downtime hours logged with this reason in the period, ranked largest first (#" + (i + 1) + "). The percent is this reason \u00f7 all downtime hours." + (x.label === "No reason given" ? " Includes downtime where no reason was typed and downtime logged only as a shift total." : "") + " The bar is sized against the biggest reason.";
         return '<div class="ovbar"' + R.lg(x) + ' data-tip="' + esc(dtip) + '" data-why="' + esc(dwhy) + '"><div class="ovbl wrap"><span>' + (i + 1) + '. ' + esc(lbl) + '</span><b>' + C.n1(x.v / 60) + ' hr \u00b7 ' + Math.round(x.v / S.downMin * 100) + '%</b></div><div class="meter"><span style="width:' + Math.max(2, x.v / mx * 100).toFixed(1) + '%"></span></div></div>';
       }).join("") + (M.downReasons.length > shown.length ? '<div class="snote">+' + (M.downReasons.length - shown.length) + ' more reasons in ANALYZE or the REPORT appendix.</div>' : "");
     }

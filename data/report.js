@@ -142,6 +142,13 @@
   }
   function noReason(l) { return l.goal_met === 0 && !String(l.day_notes || "").trim() && !(num(l.downtime_minutes) > 0); }
   var DT_RE = /^(.*?):\s*([\d.]+)\s*min down(?:,\s*(.*?))?(?:\s*\((?:\d|still)[^()]*\))?\s*$/i;
+  /* Dec 14, 2026 (Daniel): downtime with no reason typed ("No reason given") and downtime logged only as a shift total
+     ("Not broken out", shown before as "No reason written") count as one cause, "No reason given". Display only; the logs are not changed. */
+  var NO_CAUSE = "No reason given";
+  function downCause(reason) {
+    var t = String(reason || "").trim();
+    return !t || /^(no reason (given|written)|not broken out)$/i.test(t) ? NO_CAUSE : t;
+  }
   function parseProblems(p) {
     return String(p || "").split("\n").map(function (x) { var m = DT_RE.exec(x.trim()); if (!m) return null; var dm = /draw\s*(\d+)/i.exec(m[1]);
       return { machine: m[1], draw: dm ? +dm[1] : null, minutes: +m[2], reason: (m[3] || "").trim() }; }).filter(Boolean);
@@ -227,11 +234,11 @@
       if (D) checked++;
       var rsum = 0; rows.forEach(function (r) {
         var mn = num(r.minutes); if (!(mn > 0)) return; rsum += mn;
-        var rs = String(r.reason || "").trim() || "No reason given"; addTo(dReason, rs, mn); tag(rid.reason, rs, l.id);
+        var rs = downCause(r.reason); addTo(dReason, rs, mn); tag(rid.reason, rs, l.id);
         var k = r.draw !== null && r.draw !== undefined && r.draw !== "" ? String(r.draw) : null;
         if (k) { addTo(MA(k).reasons, rs, mn); addTo(repeatDt, mlabel(k) + "|" + rs, 1); }
       });
-      if (dm - rsum > 0.5) { addTo(dReason, "Not broken out", dm - rsum); tag(rid.reason, "Not broken out", l.id); }
+      if (dm - rsum > 0.5) { addTo(dReason, NO_CAUSE, dm - rsum); tag(rid.reason, NO_CAUSE, l.id); }
       var asum = 0; (downBy[l.id] || rows).forEach(function (r) { var mn = num(r.minutes); if (!(mn > 0)) return; asum += mn; var k = mkey(r.draw); MA(k).downMin += mn; addTo(dMach, k === "none" ? "Not tied to one Draw" : mlabel(k), mn); tag(rid.mach, k === "none" ? "Not tied to one Draw" : mlabel(k), l.id); });
       if (dm - asum > 0.5) { addTo(dMach, "Not tied to one Draw", dm - asum); tag(rid.mach, "Not tied to one Draw", l.id); }
       if (dm > 0) { addTo(dOp, op, dm); tag(rid.op, op, l.id); }
@@ -612,7 +619,7 @@
         ud("By Draw", [shop].concat(M.machines.filter(function (m) { return /^[1-9]$/.test(m.key) && (m.hrs > 0 || m.downMin > 0); }).map(function (m) { return { label: m.label, run: m.hrs, down: m.downMin / 60 }; })), "Draw");
         ud("By operator", [shop].concat(M.ops.filter(function (o) { return o.hrs > 0 || o.downMin > 0; }).map(function (o) { return { label: o.name, run: o.hrs, down: o.downMin / 60 }; })), "Operator");
         need(70); sub("Downtime by reason", ML, CW, S.downMin > 0 ? fh(S.downMin) + " hr total" : ""); y += 20;
-        distSec(sec, M.downReasons, "Reason", "min", function (l) { return l === "Not broken out" || l === "No reason given" ? "#adb5bd" : null; });
+        distSec(sec, M.downReasons, "Reason", "min", function (l) { return l === NO_CAUSE ? "#adb5bd" : null; });
         note("Running hours are the hours left after breaks and downtime. Downtime not tied to one Draw counts for the whole shop only. An operator's downtime is the downtime logged on the logs they ran.");
       },
       compare: function (sec) {
@@ -701,7 +708,7 @@
         trend(M.dow.map(function (d) { return { label: d.label, v: d.lbs, g: d.goal || null }; }), "line", { leg: [{ l: "Output (lbs)", c: PAL[0] }, { l: "Goal (dashed)", c: "#6f7b86" }] });
         if (sec.tbl) groupTable(G);
       },
-      downreason: function (sec) { distSec(sec, M.downReasons, "Reason", "min", function (l) { return l === "Not broken out" || l === "No reason given" ? "#adb5bd" : null; }); },
+      downreason: function (sec) { distSec(sec, M.downReasons, "Reason", "min", function (l) { return l === NO_CAUSE ? "#adb5bd" : null; }); },
       downop: function (sec) { distSec(sec, M.downOps, "Operator", "min"); },
       downmach: function (sec) { distSec(sec, M.downMach, "Machine", "min", function (l) { var m = /^Draw (\d+)$/.exec(l); return m ? machColor(m[1]) : "#adb5bd"; }); },
       util: function (sec) {

@@ -280,7 +280,7 @@
     var s = rs.length + " production " + pl(rs.length, "log") + " from " + ops.length + " " + pl(ops.length, "operator") + (ops.length ? " (" + ops.join("; ") + ")" : "") + " on " + drawList(ds.slice()) + ". ";
     s += "Made " + lbc(T.lbs, T.coils) + (T.hrs > 0 ? " in " + hrTxt(T.hrs) + ": " + f0(T.lbhr) + " lb/hr" : " (no run hours logged)") + (T.pct !== null ? ", " + fp(T.pct) + " of goal" : "") + ". ";
     if (T.rated) s += T.met + " of " + T.rated + " rated " + pl(T.rated, "log") + " made goal. ";
-    s += T.down > 0 ? "Downtime " + f1(T.down / 60) + " hr" + (M.downReasons.length ? " (most: " + (M.downReasons[0].label === "Not broken out" ? "no reason written" : M.downReasons[0].label) + ", " + f0(M.downReasons[0].v) + " min)" : "") + "." : "No downtime logged.";
+    s += T.down > 0 ? "Downtime " + f1(T.down / 60) + " hr" + (M.downReasons.length ? " (most: " + M.downReasons[0].label + ", " + f0(M.downReasons[0].v) + " min)" : "") + "." : "No downtime logged.";
     h += '<p class="vw-sum">' + esc(s) + '</p>';
     h += '<div class="stats ovstats vw-tiles">' +
       tile("Output", f0(T.lbs) + " lb", esc(coilTxt(T.coils)), null, T.ids) +
@@ -321,7 +321,7 @@
     if (M.downReasons.length) {
       var dmx = M.downReasons[0].v, dsum = M.downReasons.reduce(function (a, x) { return a + x.v; }, 0);
       h += '<h3 class="ovh">DOWNTIME <span class="ovn">' + f1(T.down / 60) + ' hr</span></h3><div class="panel">' + M.downReasons.map(function (x) {
-        var lbl = x.label === "Not broken out" ? "No reason written" : x.label;
+        var lbl = x.label;
         return bar(esc(lbl), f0(x.v) + " min \u00b7 " + Math.round(x.v / dsum * 100) + "%", x.v / dmx * 100, lbl + "\n" + f0(x.v) + " min \u00b7 " + Math.round(x.v / dsum * 100) + "% of downtime", "Minutes of downtime logged with this reason. The bar is sized against the biggest reason.", Object.keys(x.ids || {}));
       }).join("") + '</div>';
     }
@@ -377,7 +377,7 @@
     var ms = M.machines.filter(function (m) { return /^[1-9]$/.test(m.key) && m.hrs > 0; });
     var fast = ms.filter(function (m) { return m.hrs >= THIN && m.lbhr; }).sort(function (a, b) { return b.lbhr - a.lbhr; });
     if (fast.length >= 2) H.push(fast[0].label + " was the fastest Draw (" + f0(fast[0].lbhr) + " lb/hr); " + fast[fast.length - 1].label + " the slowest (" + f0(fast[fast.length - 1].lbhr) + ").");
-    if (M.downReasons.length) { var d0 = M.downReasons[0], dsum = M.downReasons.reduce(function (a, x) { return a + x.v; }, 0); H.push("Biggest downtime cause: " + (d0.label === "Not broken out" ? "no reason written" : d0.label) + ", " + f1(d0.v / 60) + " hr (" + Math.round(d0.v / dsum * 100) + "% of all downtime)."); }
+    if (M.downReasons.length) { var d0 = M.downReasons[0], dsum = M.downReasons.reduce(function (a, x) { return a + x.v; }, 0); H.push("Biggest downtime cause: " + d0.label + ", " + f1(d0.v / 60) + " hr (" + Math.round(d0.v / dsum * 100) + "% of all downtime)."); }
     var nr = rs.filter(function (x) { return x.met === 0 && !String(x.l.day_notes || "").trim() && !(x.down > 0); }).length;
     if (nr) H.push(nr + " under-goal " + pl(nr, "log") + " with no reason given.");
     var idle = Object.keys(tot(ps).draws).filter(function (d) { return !T.draws[d]; });
@@ -409,7 +409,7 @@
     // biggest downtime causes
     if (M.downReasons.length) {
       var top5 = M.downReasons.slice(0, 5), mx = top5[0].v, all = M.downReasons.reduce(function (a, x) { return a + x.v; }, 0);
-      h += '<h3 class="ovh">BIGGEST DOWNTIME CAUSES</h3><div class="panel">' + top5.map(function (x, i) { var lbl = x.label === "Not broken out" ? "No reason written" : x.label;
+      h += '<h3 class="ovh">BIGGEST DOWNTIME CAUSES</h3><div class="panel">' + top5.map(function (x, i) { var lbl = x.label;
         return bar((i + 1) + ". " + esc(lbl), f1(x.v / 60) + " hr \u00b7 " + Math.round(x.v / all * 100) + "%", x.v / mx * 100, lbl + "\n" + f1(x.v / 60) + " hr \u00b7 " + Math.round(x.v / all * 100) + "% of downtime", "Downtime hours with this reason in these dates, biggest first.", Object.keys(x.ids || {})); }).join("") +
         (M.downReasons.length > 5 ? '<div class="snote">+' + (M.downReasons.length - 5) + ' smaller causes.</div>' : "") + '</div>';
     }
