@@ -719,7 +719,7 @@
   .nt-jc dt { color: var(--fg-dim); }
   .nt-jc dd { margin: 0; color: var(--white); overflow-wrap: anywhere; }
   .nt-jc .jc-empty { color: var(--white); margin: 0; }
-  .nt-jcw { margin: 0.75rem 0 0; background: var(--panel); border: 1px solid var(--fg-dim); border-radius: 3px; }
+  .nt-jcw { margin: 0.75rem 0 0; scroll-margin-bottom: 9rem; background: var(--panel); border: 1px solid var(--fg-dim); border-radius: 3px; }
   .nt-jcw .nt-jc { margin: 0; border: 0; background: transparent; }
   .jc-act { padding: 0 0.8rem 0.75rem; }
   .jc-act[hidden] { display: none; }
@@ -847,15 +847,9 @@
     <section id="tab-card" class="nt-keep nt-card" role="tabpanel" aria-labelledby="tab-card-btn">
       <div class="nt-draws">
         <div class="dock-mach" id="dock-mach" role="group" aria-label="Draw to log on"></div>
-        <button type="button" class="btn small nt-switch" id="sw-open" aria-haspopup="dialog">SWITCH DRAWS</button>
+        <button type="button" class="btn small nt-switch" id="sw-open" aria-haspopup="dialog">SWITCH MACHINE</button>
       </div>
       <p class="nt-runcap sub" id="nt-runcap"></p>
-      <div class="nt-jcw" id="nt-jcw">
-        <button type="button" class="nt-jc" id="nt-jc" aria-label="Job card"></button>
-        <div class="jc-act" id="jc-act" hidden>
-          <button type="button" class="btn jc-new" id="jc-new">FINISH CARD / NEW CARD</button>
-        </div>
-      </div>
     </section>
     <section id="tab-setup" class="nt-keep nt-setup" role="tabpanel" aria-labelledby="tab-setup-btn" hidden>
       <h2 class="nt-h" id="setup-h">JOB CARD SETUP</h2>
@@ -873,6 +867,14 @@
       <div class="bar s-bar" aria-hidden="true"><div class="fill" id="s-fill"></div><div class="mark" id="s-mark"></div></div>
       <div class="legend s-legend"><span>Bar = lbs ran · <i class="s-key"></i> pace car</span><span id="s-target"></span></div>
       <div class="s-status" id="s-status" role="status">-</div>
+    </section>
+      <div class="nt-jcw nt-keep" id="nt-jcw">
+        <button type="button" class="nt-jc" id="nt-jc" aria-label="Job card"></button>
+        <div class="jc-act" id="jc-act" hidden>
+          <button type="button" class="btn jc-new" id="jc-new">FINISH CARD / NEW CARD</button>
+        </div>
+      </div>
+    <section class="simple" aria-label="Projection and machines">
       <div class="s-proj" id="s-proj">-</div>
       <div class="s-machines" id="s-machines"></div>
       <div class="s-log" id="s-log">
@@ -4499,7 +4501,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   function openSwitch() {
     closeNav();
     var box = wtBox(), inner = el("div", "wt-box");
-    var h = el("h3", null, "SWITCH DRAWS"); h.id = "wt-title"; inner.appendChild(h);
+    var h = el("h3", null, "SWITCH MACHINE"); h.id = "wt-title"; inner.appendChild(h);
     inner.appendChild(el("p", "sub", "Tap a draw to start or pause it. The shift keeps going, and every logged coil and job card stays on its draw."));
     var list = el("div", "sw-list"); list.id = "sw-list"; inner.appendChild(list);
     var err = el("p", "err"); err.id = "sw-err"; inner.appendChild(err);
@@ -4535,7 +4537,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     return [
       ["Shift & Machines", [
         ["nav-setup", "Shift Setup", fmtHHMM(s.start) + "\u2013" + fmtHHMM(s.end), openShiftSetup],
-        ["nav-switch", "Switch Active Draws", run + " of " + state.machines.length + " running", openSwitch],
+        ["nav-switch", "Switch Active Machines", run + " of " + state.machines.length + " running", openSwitch],
         ["nav-new", "New Shift", "", function () { leaveSetup(askNewShift); }, "warn"]]],
       ["Job Card & Weight", [
         ["nav-card", "Job Card Setup", "", function () { openSetup(dockSel); }],
