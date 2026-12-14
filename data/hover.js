@@ -175,6 +175,64 @@
     "off": "Show only the one operator.", "2nd operator": "Add a second operator to the same chart.", "2nd period": "Show the same operator over a second set of dates, lined up from the first day of each."
   };
 
+  /* the new data site tabs (views.js) */
+  add("operators", "Operators", "How many different operators (or crews, as logged) ran in that row.");
+  add("best lb/hr", "Best lb/hr", "The highest lbs/hr on a single log in these dates, with the day it happened. Logs with no run hours are left out.");
+  add("avg log lb/hr", "Average log lb/hr", "The plain average of each log\u2019s own lbs/hr. Lb/hr in the column before it is total lbs \u00f7 total run hours, so long logs weigh more there.");
+  add("trend", "Trend", "How much lbs/hr rose or fell from the first log to the last, as a percent, read off a best-fit line through each log\u2019s lbs/hr. Needs at least 2 logs with hours.");
+  add("share", "Share", "This row\u2019s lbs as a percent of all lbs in these dates.");
+  add("customer", "Customer", "The customer code typed on the job card. Coil rows with no code show as Unknown.");
+  add("month", "Month", "A calendar month, first day through last.");
+  add("goal met (logs)", "Goal met", "Of the logs that have a goal, how many made it.");
+  function addMap(map, o) { Object.keys(o).forEach(function (k) { if (map[k] === undefined) map[k] = o[k]; }); }
+  addMap(HEAD, {
+    "daily summary": "Everything sent in for one day, or a range of days: totals, who ran, each Draw, downtime and notes.",
+    "executive report": "One page for the period: headline numbers against the period before, highlights, best and worst against goal, machines and downtime. PRINT / SAVE AS PDF makes a copy.",
+    "by operator": "Each operator (or crew, as logged): run hours, lbs, coils, lbs/hr against goal, best log and trend. Pick up to 4 to compare side by side.",
+    "by machine": "Each Draw: run hours, lbs, coils, lbs/hr against goal, downtime and how much of the time it was running.",
+    "by customer": "Lbs, coils and run hours by the customer code on the job card.",
+    "by date": "Totals for each day, week or month. Tap a day to open its Daily Summary.",
+    "who ran": "Each log that day, or each operator over a range of days.",
+    "day by day": "Totals for each day in the range. Tap a day to open it on its own.",
+    "downtime": "Downtime logged in these dates, by reason. Longest first.",
+    "notes": "Under-goal reasons, day notes and maintenance written on the logs.",
+    "production logs": "The logs behind these numbers. Tap one to see the whole log.",
+    "highlights": "Plain-language points picked by fixed rules on the numbers, not AI.",
+    "output by day": "Lbs produced each day.", "output by week": "Lbs produced each Monday-to-Sunday week.", "output by month": "Lbs produced each month.",
+    "output": "Lbs produced in each bar. Green met goal, red was under, grey had no goal.",
+    "top and bottom performers": "Operators with 16 or more run hours, ranked by % of goal, then lbs/hr. Fewer hours than that are THIN and left out of the ranking.",
+    "machine utilization": "Running % = run hours \u00f7 (run hours + down hours) on each Draw.",
+    "biggest downtime causes": "The 5 downtime reasons with the most minutes.",
+    "hours worked": "Run hours each operator logged in these dates.",
+    "compare": "Pick up to 4 operators to see side by side, with lbs/hr over time.",
+    "lb/hr vs goal": "Each Draw\u2019s lbs/hr against its average goal rate.",
+    "lb/hr by day": "Lbs/hr each day for the Draws picked.", "lb/hr by week": "Lbs/hr each week for the Draws picked.", "lb/hr by month": "Lbs/hr each month for the Draws picked.",
+    "each draw": "Tap a Draw to see who ran it and what stopped it.",
+    "share of output": "Each customer\u2019s lbs as a share of all lbs.",
+    "each customer": "Tap a customer to see which Draws and operators ran it.",
+    "each day": "One row per day. Tap a day to open its Daily Summary.", "each week": "One row per Monday-to-Sunday week.", "each month": "One row per month."
+  });
+  addMap(BTN, {
+    "daily summary": "One day at a time, or a range of days, summed up.",
+    "executive report": "The one-page summary for the period, ready to print.",
+    "by operator": "Operator performance and comparison.",
+    "by machine": "Each Draw\u2019s numbers side by side.",
+    "by customer": "Totals by customer code.",
+    "by date": "Totals per day, week or month, with a calendar.",
+    "more \u25be": "Logs, Week at a glance, Analyze, Job Lookup, PDF Report and the old version of this site.",
+    "one day": "One day at a time. The arrows step to the day before or after that has logs.",
+    "date range": "Sum up every day from one date to another.",
+    "crews as logged": "A crew that logged together counts as one row, as written on the log.",
+    "each person": "Each person in a crew gets their own row, and each crew log counts in full for every member.",
+    "30 days": "The last 30 days, today included.", "90 days": "The last 90 days, today included.", "14 days": "The last 14 days that have logs.",
+    "this month": "The 1st of this month through today, compared with the same dates last month.",
+    "last month": "All of last month, compared with the month before.",
+    "refresh": "Load the logs again to pick up anything just sent in.",
+    "print / save as pdf": "Print this page or save it as a PDF from the print window.",
+    "latest day": "Jump to the newest day that has logs.",
+    "day": "One row and one calendar square per day.", "week": "One row per Monday-to-Sunday week.", "month": "One row per month."
+  });
+
   /* PDF report builder: section titles, and the column/tile picks */
   var SEC = {
     "summary": "Page 1: tiles for output, lb/hr, % of goal, downtime, coils and shifts, the comparison with an earlier period (only when COMPARE is on), the top flags and the top downtime reasons.",
