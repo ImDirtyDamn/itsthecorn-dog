@@ -233,6 +233,29 @@
     "day": "One row and one calendar square per day.", "week": "One row per Monday-to-Sunday week.", "month": "One row per month."
   });
 
+  /* executive report rebuild (Dec 16, 2026) */
+  add("output, tons", "Output, tons", "Pounds produced in these dates, shown in short tons (2,000 lb). The small line gives the pounds and the coils (a half counts 1/2, a third 1/3).");
+  add("downtime vs uptime", "Downtime vs uptime", "Hours of downtime, with the uptime (run hours, after breaks and downtime) and running % = run hours \u00f7 (run hours + down hours).");
+  add("tons|tons per run hr", "Tons", "Short tons: pounds \u00f7 2,000. Tons per run hr = tons \u00f7 run hours.");
+  add("hours lost", "Hours lost", "Friction: the total hours of downtime logged with this reason.");
+  add("% of downtime", "% of downtime", "This reason\u2019s hours \u00f7 all downtime hours in these dates.");
+  add("draws affected", "Draws affected", "The Draws this reason was logged against. An entry with no Draw written counts for every Draw on its log.");
+  add("#", "Rank", "Rank by hours lost, highest first.");
+  add("time of day", "Time of day", "When the log started: its start time when one was written, otherwise the time-of-day label on the log.");
+  add("weighted by run hours", "Weighted by run hours", "Each quarter\u2019s numbers per run hour, so quarters with different amounts of running compare fairly.");
+  add("% of goal (weighted by rated hrs)", "% of goal, weighted", "Each log with a goal counts by its run hours: the log\u2019s % of goal \u00d7 its run hours, added up and \u00f7 those run hours.");
+  add("downtime per 100 run hrs", "Downtime per 100 run hrs", "Down hours \u00f7 run hours \u00d7 100.");
+  addMap(HEAD, {
+    "1 \u00b7 summary": "The selected dates: output in tons, average lb/hr, % of goal, and downtime vs uptime, compared with the period before.",
+    "2 \u00b7 production breakdown": "Production split by time of day, day, week or month. Pick one with the buttons.",
+    "3 \u00b7 machine utilization": "Each Draw\u2019s run hours, down hours, running %, tons, lbs, coils, lb/hr and % of goal, with a chart for production and one for downtime.",
+    "4 \u00b7 downtime reasons by friction": "Every downtime reason in these dates, ranked by hours lost, highest first.",
+    "5 \u00b7 last quarter vs this quarter": "The previous calendar quarter against this quarter to date, whatever dates are picked above.",
+    "production by draw (tons)": "Tons made on each Draw.", "downtime by draw (hours)": "Hours of downtime tied to each Draw.",
+    "lb/hr vs goal": "Lb/hr in each group against the goal rate on those logs.", "output (tons)": "Tons produced in each group."
+  });
+  addMap(BTN, { "time of day": "Split by when the log started (1st or 3rd).", "day": "One row per day.", "week": "One row per Monday-to-Sunday week.", "month": "One row per calendar month." });
+
   /* PDF report builder: section titles, and the column/tile picks */
   var SEC = {
     "summary": "Page 1: tiles for output, lb/hr, % of goal, downtime, coils and shifts, the comparison with an earlier period (only when COMPARE is on), the top flags and the top downtime reasons.",

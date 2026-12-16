@@ -378,6 +378,17 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
 .cal .cd b{font-size:14px;color:var(--fg)}.cal .cd small{font-size:10px;color:var(--fg-dim);white-space:nowrap}.cal .cdn{font-size:10px;color:var(--fg-dim)}
 @media (max-width:599px){.cal{gap:2px}.cal .cd{padding:2px;min-height:52px}.cal button.cd{border-left-width:3px}.cal .cd b{font-size:11px;letter-spacing:-.4px}.cal .cd small{font-size:9px}}
 @media (min-width:600px){.cal .cd{min-height:70px;font-size:12px}.cal .cd b{font-size:16px}.cal .cd small{font-size:11px}}
+/* executive report rebuild (Dec 16, 2026) */
+.ex-sec{border-bottom:1px solid var(--fg-faint);padding-bottom:4px;margin-top:18px}
+.ex-sub{color:var(--fg-dim);margin-top:0}
+.ex-split{margin:6px 0}
+.ex-break{border-top:1px dashed var(--fg-faint);margin:22px 0 0}
+.ex-sum .stat b{font-size:24px}
+.ovbar.ex-down .meter span{background:var(--red)}
+.ex-q th,.ex-q td{white-space:nowrap}.ex-q td.vw-wrap{white-space:normal;min-width:8rem}
+.ex-cbars{margin-top:8px}
+.stats.ovstats.ex-sum{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:900px){.stats.ovstats.ex-sum{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* print / save as PDF (EXECUTIVE REPORT): light page, no buttons */
 @media print{
   :root{--bg:#fff;--panel:#fff;--fg:#0a5a22;--fg-dim:#444;--fg-faint:#ccc;--amber:#7a4b00;--red:#b3261e;--white:#111}
@@ -402,8 +413,19 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   .ex-hl li{margin:0;line-height:1.35}
   h3.ovh{margin:10px 0 4px}
   .snote{margin:3px 0}
+  .ex-break{break-before:page;page-break-before:always;border:0;margin:0}
+  .ex-sec{border-bottom-color:#999}
+  .ovbar.ex-down .meter span{background:#b3261e!important}
+  .tbl tr.thinrow td,.tbl tr.thinrow td *,.thin,.ng{color:#555!important}
+  .tbl tr.thinrow td .thin{border-color:#777}
+  .ex-sum .stat b{font-size:18px}
+  .ex-two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .meter{background:#eee}
   h3,.ovh{break-after:avoid}
+  #vwbody .ex-two .panel{padding:6px 8px;margin:4px 0}
+  #vwbody .ex-two .ovbar{margin:0 0 5px}
+  #vwbody .ex-two .lbl.ovl{margin:8px 0 2px}
+  .ex-keep{break-inside:avoid;page-break-inside:avoid}
 }
 </style>
 </head>
@@ -420,14 +442,14 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   <div class="btns"><button id="cno" type="button" class="big">CANCEL</button><button id="cyes" type="button" class="big warn">DELETE</button></div></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="config.js"></script>
-<script src="hover.js?v=7"></script>
+<script src="hover.js?v=8"></script>
 <script src="analyze.js?v=14"></script>
 <script src="granular.js?v=4"></script>
 <script src="lookup.js?v=6"></script>
 <script src="fields.js?v=4"></script>
 <script src="report.js?v=12"></script>
 <script src="overview.js?v=7"></script>
-<script src="views.js?v=3"></script>
+<script src="views.js?v=4"></script>
 <script>
 (function () {
   "use strict";
