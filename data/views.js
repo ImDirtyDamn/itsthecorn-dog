@@ -202,7 +202,7 @@
     for (var g = 0; g <= 4; g++) { var gv = mx * g / 4; s += '<line class="grid" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(gv).toFixed(1) + '" y2="' + Y(gv).toFixed(1) + '"/><text class="ax" x="' + (L - 4) + '" y="' + (Y(gv) + 4).toFixed(1) + '" text-anchor="end">' + kfmt(gv) + '</text>'; }
     keys.forEach(function (k, i) { if (i % every === 0 || i === n - 1) s += '<text class="ax" x="' + X(i).toFixed(1) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + esc(labels[i]) + '</text>'; });
     if (o.goal) s += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(o.goal).toFixed(1) + '" y2="' + Y(o.goal).toFixed(1) + '" stroke="#ffc23d" stroke-dasharray="6 4" stroke-width="1.5"/>';
-    series.forEach(function (sr) {
+    (o.seriesLast ? series.slice().sort(function (a, b) { return (a.name === o.seriesLast) - (b.name === o.seriesLast); }) : series).forEach(function (sr) {
       var d = "", pen = false;
       keys.forEach(function (k, i) { var p = sr.pts[k]; if (!p || p.y === null) { pen = false; return; } d += (pen ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.y).toFixed(1); pen = true; });
       if (d) s += '<path d="' + d + '" fill="none" stroke="' + sr.color + '" stroke-width="2.5"/>';
@@ -392,18 +392,31 @@
     });
     return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.min - a.min || (a.label < b.label ? -1 : 1); });
   }
+  // PDF / print: the saved file is named after document.title, so use "Draw Room Production" while the Executive Report prints
+  var DOC_TITLE = document.title;
+  function printDoc() {
+    document.title = "Draw Room Production";
+    var back = function () { document.title = DOC_TITLE; window.removeEventListener("afterprint", back); };
+    window.addEventListener("afterprint", back);
+    try { window.print(); } catch (e) {}
+    setTimeout(back, 1500);
+  }
+  window.addEventListener("beforeprint", function () { if (host.querySelector("#vw-print")) document.title = "Draw Room Production"; });
+  window.addEventListener("afterprint", function () { document.title = DOC_TITLE; });
   function exec() {
     var my = ++seq, r = rangeNow(), p = prevOf(r), tq = quarterOf(today()), lq = prevQuarter(tq), tqTo = today() < tq.end ? today() : tq.end;
     host.innerHTML = '<h3 class="vw-title">EXECUTIVE REPORT</h3>' + rangeHtml('<div class="noprint vw-print"><button type="button" id="vw-print" class="big">PRINT / SAVE AS PDF</button></div>') + '<div id="vwbody"><p class="muted">Loading\u2026</p></div>';
     wireRange(exec);
-    $("vw-print").onclick = function () { try { window.print(); } catch (e) {} };
+    $("vw-print").onclick = function () { printDoc(); };
     Promise.all([get(r.from, r.to), get(p.from, p.to).catch(function () { return null; }), get(lq.from, lq.end).catch(function () { return null; }), get(tq.from, tqTo).catch(function () { return null; }), getDates().catch(function () { return []; })])
       .then(function (x) { if (my === seq) execBody(x[0], x[1], r, p, { lq: lq, tq: tq, tqTo: tqTo, LQ: x[2], TQ: x[3], first: (x[4] || [])[0] }); }).catch(failed);
   }
   function execBody(A, P, r, p, QQ) {
     var rs = recs(A), ps = P ? recs(P) : [], T = tot(rs), Q = tot(ps), M = R.compute(A, { from: r.from, to: r.to }), h = "";
     index(rs);
-    h += '<div class="ex-head"><b>Executive report \u00b7 ' + esc(rangeText(r.from, r.to)) + '</b><span>vs ' + esc(rangeText(p.from, p.to)) + ' \u00b7 built ' + esc(C.day(today())) + (root.Excl && Excl.count() ? " \u00b7 " + Excl.count() + " removed from this view" : "") + '</span></div>';
+    var excl = root.Excl && Excl.count() ? " \u00b7 " + Excl.count() + " removed from this view" : "";
+    h += '<div class="ex-head"><b>Executive report \u00b7 ' + esc(rangeText(r.from, r.to)) + '</b><span>vs ' + esc(rangeText(p.from, p.to)) + ' \u00b7 built ' + esc(C.day(today())) + excl + '</span></div>';
+    h += '<div class="ex-phead"><div class="ex-ptitle">Draw Room Production</div><div class="ex-pdates">' + esc(rangeText(r.from, r.to)) + '</div><div class="ex-pmeta">Compared with ' + esc(rangeText(p.from, p.to)) + ' \u00b7 prepared ' + esc(C.day(today())) + excl + '</div></div>';
     /* ---- 1 SUMMARY ---- */
     h += '<h3 class="ovh ex-sec">1 \u00b7 SUMMARY</h3>';
     if (!rs.length) h += '<div class="msg">No production logs in these dates.</div>';
@@ -417,14 +430,15 @@
         tile("% of goal", T.pct !== null ? fp(T.pct) : "no goal", (T.rated ? esc(T.met + " of " + T.rated + " rated logs met goal") : "logs with a goal") + " <br>" + dl(T.pct !== null && Q.pct !== null ? T.pct - Q.pct : null, " pts", true), T.pct !== null ? T.pct >= 100 : null, T.ids) +
         tile("Downtime vs uptime", f1(downH) + " hr down", esc(f1(T.hrs) + " hr uptime (run hours)") + " <br>" + (T.util !== null ? fp(T.util) + " running" : "") + " <br>" + dl(ps.length && (Q.down || T.down) ? downH - pDownH : null, " hr", false), ps.length ? T.down <= Q.down : null, T.ids) +
         '</div>';
-      h += '<p class="snote">Tons are short tons (2,000 lb). Uptime = run hours (after breaks and downtime). Running % = run hours \u00f7 (run hours + down hours). ' +
+      h += '<p class="snote ex-ponly ex-pcount">' + esc(rs.length + " " + pl(rs.length, "log") + " \u00b7 " + Object.keys(T.days).length + " " + pl(Object.keys(T.days).length, "day") + " with production") + '</p>';
+      h += '<p class="snote noprint">Tons are short tons (2,000 lb). Uptime = run hours (after breaks and downtime). Running % = run hours \u00f7 (run hours + down hours). ' +
         esc(rs.length + " " + pl(rs.length, "log") + " on " + Object.keys(T.days).length + " " + pl(Object.keys(T.days).length, "day")) + '.</p>';
       var hrsGap = Q.hrs > 0 ? Math.abs(T.hrs - Q.hrs) / Q.hrs * 100 : null;
-      if (hrsGap !== null && hrsGap > 25) h += '<p class="snote">Run hours differ ' + Math.round(hrsGap) + '% from the period before, so compare lb/hr and % of goal more than totals.</p>';
+      if (hrsGap !== null && hrsGap > 25) h += '<p class="snote noprint">Run hours differ ' + Math.round(hrsGap) + '% from the period before, so compare lb/hr and % of goal more than totals.</p>';
 
       /* ---- 2 PRODUCTION BREAKDOWN ---- */
       var split = SPLITS.some(function (s) { return s[0] === EX.split; }) ? EX.split : defaultSplit(r);
-      h += '<h3 class="ovh ex-sec">2 \u00b7 PRODUCTION BREAKDOWN</h3><div class="seg noprint ex-split">' + SPLITS.map(function (s) { return '<button type="button" data-sp="' + s[0] + '" class="' + (split === s[0] ? "on" : "") + '">' + s[1] + '</button>'; }).join("") + '</div><div id="ex-bd"></div>';
+      h += '<h3 class="ovh ex-sec">2 \u00b7 PRODUCTION BREAKDOWN<span class="ex-ponly ex-bysplit"> \u00b7 BY ' + esc((SPLITS.filter(function (s) { return s[0] === split; })[0] || SPLITS[1])[1]) + '</span></h3><div class="seg noprint ex-split">' + SPLITS.map(function (s) { return '<button type="button" data-sp="' + s[0] + '" class="' + (split === s[0] ? "on" : "") + '">' + s[1] + '</button>'; }).join("") + '</div><div id="ex-bd"></div>';
 
       /* ---- 3 MACHINE UTILIZATION ---- */
       var ms = M.machines.filter(function (m) { return /^[1-9]$/.test(m.key) && (m.hrs > 0 || m.downMin > 0 || m.lbs > 0); }).sort(function (a, b) { return +a.key - +b.key; });
@@ -445,7 +459,7 @@
           '<div><div class="lbl ovl">Downtime by Draw (hours)</div><div class="panel">' + mrows.map(function (m) {
             return bar(esc(m.label), f1(m.downMin / 60) + " hr down \u00b7 " + (m.util !== null ? fp(m.util) + " running" : "no hours"), m.downMin / mxD * 100, m.label + "\n" + f1(m.downMin / 60) + " hr down \u00b7 " + f1(m.hrs) + " hr running", "Downtime tied to this Draw. The bar is sized against the Draw with the most downtime.", m.ids, "ex-down"); }).join("") + '</div></div></div>';
         var noDraw = T.lbs - mrows.reduce(function (a, m) { return a + m.lbs; }, 0);
-        h += '<p class="snote">Running % = run hours \u00f7 (run hours + down hours) on that Draw. Lb/hr is per Draw: when one log runs two Draws, each Draw shows its own share of the pounds and hours.' +
+        h += '<p class="snote noprint">Running % = run hours \u00f7 (run hours + down hours) on that Draw. Lb/hr is per Draw: when one log runs two Draws, each Draw shows its own share of the pounds and hours.' +
           (untied > 0.5 ? " " + f1(untied / 60) + " hr of downtime is not tied to one Draw, so it counts in the summary but not on a Draw." : "") +
           (noDraw > 1 ? " " + f0(noDraw) + " lb has no Draw written." : "") + (sumHrs - T.hrs > 0.05 ? " All = the shop totals from the summary; the Draw run hours add up to " + f1(sumHrs) + " because some logs ran two Draws together." : "") + '</p>';
       }
@@ -455,7 +469,7 @@
 
     /* ---- 4 ALL DOWNTIME REASONS (new printed page) ---- */
     var causes = downCauses(A), allMin = causes.reduce(function (a, x) { return a + x.min; }, 0);
-    h += '<div class="ex-break"></div><h3 class="ovh ex-sec">4 \u00b7 DOWNTIME REASONS BY FRICTION</h3><p class="snote ex-sub">' + esc(rangeText(r.from, r.to)) + ' \u00b7 ranked by friction (hours lost), highest first</p>';
+    h += '<div class="ex-break"></div><h3 class="ovh ex-sec">4 \u00b7 DOWNTIME REASONS BY FRICTION</h3><p class="snote ex-sub noprint">' + esc(rangeText(r.from, r.to)) + ' \u00b7 ranked by friction (hours lost), highest first</p><p class="snote ex-sub ex-ponly">Ranked by hours lost, highest first</p>';
     if (!causes.length) h += '<div class="snote">No downtime logged in these dates.</div>';
     else {
       var crows = causes.map(function (x, i) { return { rank: i + 1, label: x.label, hrs: x.min / 60, share: allMin > 0 ? x.min / allMin * 100 : null, logs: Object.keys(x.ids).length,
@@ -466,12 +480,12 @@
       var mx = causes[0].min;
       h += '<div class="panel ex-cbars noprint">' + causes.map(function (x, i) { return bar((i + 1) + ". " + esc(x.label), f1(x.min / 60) + " hr \u00b7 " + Math.round(x.min / allMin * 100) + "%", x.min / mx * 100,
         x.label + "\n" + f1(x.min / 60) + " hr lost \u00b7 " + Math.round(x.min / allMin * 100) + "% of downtime\n" + Object.keys(x.ids).length + " " + pl(Object.keys(x.ids).length, "log"), "Friction = hours lost to this reason. The bar is sized against the biggest reason.", Object.keys(x.ids), "ex-down"); }).join("") + '</div>';
-      h += '<p class="snote">"No reason given" covers downtime where no reason was typed and downtime logged only as a total for the day with no reason. A downtime entry with no Draw written counts for every Draw on its log.</p>';
+      h += '<p class="snote noprint">"No reason given" covers downtime where no reason was typed and downtime logged only as a total for the day with no reason. A downtime entry with no Draw written counts for every Draw on its log.</p>';
     }
 
     /* ---- 5 QUARTERS (new printed page) ---- */
     h += '<div class="ex-break"></div>' + quarterHtml(QQ);
-    h += '<p class="snote ex-foot">Lb/hr = lbs \u00f7 run hours (hours after breaks and downtime). % of goal counts logs that have a goal. THIN = under ' + THIN + ' run hours.</p>';
+    h += '<p class="snote ex-foot noprint">Lb/hr = lbs \u00f7 run hours (hours after breaks and downtime). % of goal counts logs that have a goal. THIN = under ' + THIN + ' run hours.</p>';
     host.querySelector("#vwbody").innerHTML = h; wireBody();
     if (rs.length) { execBreakdown(A, r); each("[data-sp]", function (b) { b.onclick = function () { EX.split = b.dataset.sp; ss("dataExecV1", EX); execBreakdown(A, r); each("[data-sp]", function (x) { x.className = x.dataset.sp === EX.split ? "on" : ""; }); }; }); }
   }
@@ -503,12 +517,12 @@
       ["Lb/hr", function (x) { return x.lbhr !== null ? f0(x.lbhr) : "\u2013"; }], ["% goal", function (x) { return x.n ? pg(x.pct) : "\u2013"; }], ["Down hrs", function (x) { return f1(x.down / 60); }]], rows,
       { total: Object.assign({}, T, { name: "All", key: "All" }) });
     var withData = rows;
-    h += '<div class="ex-two"><div><div class="lbl ovl">Output (tons)</div><div class="chartbox">' + barChart(withData.map(function (x) {
+    h += '<div class="ex-two ex-bdcharts"><div><div class="lbl ovl">Output (tons)</div><div class="chartbox">' + barChart(withData.map(function (x) {
       return { x: labOf(x.key), v: x.lbs / 2000, ids: x.ids, color: x.pct !== null && x.pct < 100 ? "#ff9a3d" : "#39ff6a", tip: x.name + "\n" + tons(x.lbs) + " tons \u00b7 " + lbc(x.lbs, x.coils) + "\n" + f1(x.hrs) + " run hr \u00b7 " + x.n + " " + pl(x.n, "log"), why: "Tons = lbs \u00f7 2,000. Orange = under goal, green = at or over goal or no goal." }; }), { title: "Output in tons" }) + '</div></div>' +
       '<div><div class="lbl ovl">Lb/hr vs goal</div><div class="chartbox">' + lineChart(withData.map(function (x) { return x.key; }), withData.map(function (x) { return labOf(x.key); }),
-        [{ name: "lb/hr", color: "#39ff6a", pts: (function () { var o = {}; withData.forEach(function (x) { if (x.lbhr !== null) o[x.key] = { y: x.lbhr, ids: x.ids, tip: x.name + "\n" + f0(x.lbhr) + " lb/hr" + (x.goalRate ? " \u00b7 goal " + f0(x.goalRate) : "") + "\n" + f1(x.hrs) + " run hr", why: "Lbs \u00f7 run hours in this group." }; }); return o; })() },
-         { name: "goal rate", color: "#ffc23d", pts: (function () { var o = {}; withData.forEach(function (x) { if (x.goalRate) o[x.key] = { y: x.goalRate, ids: x.ids, tip: x.name + "\ngoal " + f0(x.goalRate) + " lb/hr", why: "The goal rate on the logs, weighted by run hours." }; }); return o; })() }], { title: "Lb/hr" }) + '</div></div></div>';
-    h += '<p class="snote">' + esc(note) + ' THIN = under ' + THIN + ' run hours.</p>';
+        [{ name: "lb/hr", color: "#39ff6a", pts: (function () { var o = {}; withData.forEach(function (x) { if (x.lbhr !== null && x.hrs >= THIN) o[x.key] = { y: x.lbhr, ids: x.ids, tip: x.name + "\n" + f0(x.lbhr) + " lb/hr" + (x.goalRate ? " \u00b7 goal " + f0(x.goalRate) : "") + "\n" + f1(x.hrs) + " run hr", why: "Lbs \u00f7 run hours in this group. Groups under " + THIN + " run hours (THIN) are left off this line so one short run does not flatten it; the table still shows them." }; }); return o; })() },
+         { name: "goal rate", color: "#ffc23d", pts: (function () { var o = {}; withData.forEach(function (x) { if (x.goalRate) o[x.key] = { y: x.goalRate, ids: x.ids, tip: x.name + "\ngoal " + f0(x.goalRate) + " lb/hr", why: "The goal rate on the logs, weighted by run hours." }; }); return o; })() }], { title: "Lb/hr", seriesLast: "lb/hr" }) + '</div></div></div>';
+    h += '<p class="snote noprint">' + esc(note) + ' THIN = under ' + THIN + ' run hours.</p>';
     box.innerHTML = h; wireBody();
   }
   // weighted quarter numbers: everything is per run hour, so quarters with different amounts of running compare fairly
@@ -523,8 +537,9 @@
   }
   function quarterHtml(QQ) {
     var L = qStats(QQ.LQ), Tt = qStats(QQ.TQ), lq = QQ.lq, tq = QQ.tq;
-    var h = '<h3 class="ovh ex-sec">5 \u00b7 LAST QUARTER VS THIS QUARTER</h3><p class="snote ex-sub">Calendar quarters, whatever dates are picked above: ' + esc(qName(lq)) + ' (' + esc(rangeText(lq.from, lq.end)) + ') vs ' +
-      esc(qName(tq)) + ' to date (' + esc(rangeText(tq.from, QQ.tqTo)) + ')</p>';
+    var h = '<h3 class="ovh ex-sec">5 \u00b7 LAST QUARTER VS THIS QUARTER</h3><p class="snote ex-sub noprint">Calendar quarters, whatever dates are picked above: ' + esc(qName(lq)) + ' (' + esc(rangeText(lq.from, lq.end)) + ') vs ' +
+      esc(qName(tq)) + ' to date (' + esc(rangeText(tq.from, QQ.tqTo)) + ')</p>' +
+      '<p class="snote ex-sub ex-ponly">' + esc(qName(lq)) + ' (' + esc(rangeText(lq.from, lq.end)) + ') vs ' + esc(qName(tq)) + ' to date (' + esc(rangeText(tq.from, QQ.tqTo)) + '), weighted by run hours</p>';
     var rows = [
       ["Lb/hr (lbs \u00f7 run hrs)", function (x) { return x.lbhr !== null ? f0(x.lbhr) : "\u2013"; }, function (a, b) { return a !== null && b !== null ? b - a : null; }, " lb/hr", true, f0],
       ["% of goal (weighted by rated hrs)", function (x) { return x.wpct !== null ? fp(x.wpct) : "\u2013"; }, function (a, b) { return a !== null && b !== null ? b - a : null; }, " pts", true],
@@ -552,7 +567,14 @@
     if (Tt.n && Tt.hrs < THIN) notes.push(qName(tq) + " to date has only " + f1(Tt.hrs) + " run hours (THIN).");
     if (L.n && Tt.n) notes.push("Raw totals depend on how much was run; the weighted rows compare each run hour, so a shorter quarter to date is still a fair comparison.");
     notes.push(qName(tq) + " is to date: " + esc(rangeText(tq.from, QQ.tqTo)) + ". % of goal weighted by rated hrs = each log with a goal counts by its run hours.");
-    h += notes.map(function (n) { return '<p class="snote">' + n + '</p>'; }).join("");
+    h += notes.map(function (n) { return '<p class="snote noprint">' + n + '</p>'; }).join("");
+    // print: one short line instead of the explanations
+    var pn = [];
+    if (!QQ.LQ || !QQ.TQ) pn.push("One of the quarters could not be loaded.");
+    else if (!L.n) pn.push(qName(lq) + ": no production logs" + (QQ.first ? " (logs start " + esc(C.day(QQ.first)) + ")" : "") + ".");
+    else if (L.hrs < THIN) pn.push(qName(lq) + ": only " + f1(L.hrs) + " run hours (THIN, under " + THIN + ").");
+    if (Tt.n && Tt.hrs < THIN) pn.push(qName(tq) + " to date: only " + f1(Tt.hrs) + " run hours (THIN).");
+    if (pn.length) h += '<p class="snote ex-ponly">' + pn.join(" ") + '</p>';
     return h;
   }
 

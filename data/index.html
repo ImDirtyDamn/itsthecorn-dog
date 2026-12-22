@@ -387,6 +387,7 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
 .ovbar.ex-down .meter span{background:var(--red)}
 .ex-q th,.ex-q td{white-space:nowrap}.ex-q td.vw-wrap{white-space:normal;min-width:8rem}
 .ex-cbars{margin-top:8px}
+.ex-phead,.ex-ponly{display:none}
 .stats.ovstats.ex-sum{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:900px){.stats.ovstats.ex-sum{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* print / save as PDF (EXECUTIVE REPORT): light page, no buttons */
@@ -403,7 +404,7 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   svg.chart .ax{fill:#444}svg.chart .grid{stroke:#ddd}
   .stats.ovstats{grid-template-columns:repeat(3,minmax(0,1fr))}
   .vw-title{color:#111}
-  @page{size:letter;margin:.4in}
+  @page{size:letter;margin:.55in .6in}
   .stats.ovstats{gap:6px}
   .stat{min-width:0;padding:6px 8px;box-sizing:border-box}
   .stat b{font-size:20px}
@@ -426,6 +427,45 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   #vwbody .ex-two .ovbar{margin:0 0 5px}
   #vwbody .ex-two .lbl.ovl{margin:8px 0 2px}
   .ex-keep{break-inside:avoid;page-break-inside:avoid}
+  /* Executive Report PDF (Dec 22, 2026): "Draw Room Production", only the title, period, headings, tables and charts */
+  body:has(#vw-print){font-family:Arial,Helvetica,"Liberation Sans",sans-serif;font-size:10.5px;color:#1a1a1a}
+  body:has(#vw-print) header,body:has(#vw-print) .vw-title,body:has(#vw-print) .vw-range,body:has(#vw-print) .ex-head{display:none!important}
+  body:has(#vw-print) .ex-phead{display:block;border-bottom:2.5px solid #0a5a22;padding:0 0 8px;margin:0 0 4px}
+  body:has(#vw-print) .ex-ptitle{font-size:24px;font-weight:bold;color:#0a5a22;letter-spacing:.01em;line-height:1.15}
+  body:has(#vw-print) .ex-pdates{font-size:13px;color:#1a1a1a;margin-top:3px}
+  body:has(#vw-print) .ex-pmeta{font-size:10px;color:#555;margin-top:2px}
+  body:has(#vw-print) .ex-ponly{display:block}
+  body:has(#vw-print) span.ex-ponly{display:inline}
+  body:has(#vw-print) .ex-pcount{color:#555;font-size:9.5px;margin:5px 0 0}
+  body:has(#vw-print) h3.ovh.ex-sec{font-size:12.5px;letter-spacing:.08em;color:#0a5a22;border-bottom:1px solid #b9c9b9;margin:16px 0 8px;padding-bottom:3px}
+  body:has(#vw-print) .ex-sec .ex-bysplit{color:#555;font-weight:normal}
+  body:has(#vw-print) .tbl{width:100%;border-collapse:collapse}
+  body:has(#vw-print) .tbl th,body:has(#vw-print) .tbl td{font-size:10px;padding:3.5px 7px;color:#1a1a1a;border-bottom:1px solid #e1e6e1;font-variant-numeric:tabular-nums}
+  body:has(#vw-print) .tbl th{font-size:9px;letter-spacing:.05em;color:#0a5a22;border-bottom:1.5px solid #0a5a22;background:#f2f6f2}
+  body:has(#vw-print) .tbl td:first-child,body:has(#vw-print) .tbl th:first-child{text-align:left}
+  body:has(#vw-print) .tbl tbody tr:nth-child(even) td{background:#fafcfa}
+  body:has(#vw-print) .tbl tr.tot td{background:#f2f6f2;color:#0a5a22;font-weight:bold;border-top:1.5px solid #0a5a22;border-bottom:0}
+  body:has(#vw-print) .tbl tr.thinrow td,body:has(#vw-print) .tbl tr.thinrow td *,body:has(#vw-print) .thin,body:has(#vw-print) .ng{color:#666!important}
+  body:has(#vw-print) .tblwrap{break-inside:auto;page-break-inside:auto}
+  body:has(#vw-print) .tbl tr{break-inside:avoid}
+  body:has(#vw-print) .tbl thead{display:table-header-group}
+  body:has(#vw-print) .stat{border:1px solid #d5ddd5;border-radius:3px;background:#fbfcfb;padding:8px 10px}
+  body:has(#vw-print) .stat i{font-style:normal;font-size:9px;letter-spacing:.07em;color:#555}
+  body:has(#vw-print) .ex-sum .stat b{font-size:21px;margin-top:3px}
+  body:has(#vw-print) .stat small{font-size:9.5px;color:#444;line-height:1.45}
+  body:has(#vw-print) .ex-bdcharts,body:has(#vw-print) .ex-two{break-inside:avoid;page-break-inside:avoid}
+  body:has(#vw-print) .ex-bdcharts{margin-top:10px}
+  body:has(#vw-print) .lbl.ovl{font-size:9.5px;letter-spacing:.08em;color:#555;margin:8px 0 3px}
+  body:has(#vw-print) .chartbox svg.chart{max-height:2.3in}
+  body:has(#vw-print) svg.chart text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
+  body:has(#vw-print) .panel{border:1px solid #d5ddd5;border-radius:3px;padding:6px 10px;margin:2px 0}
+  body:has(#vw-print) .ex-two .ovbar{margin:0 0 5px}
+  body:has(#vw-print) .ovbl{font-size:10px;color:#1a1a1a}
+  body:has(#vw-print) .ovbl b{color:#0a5a22}
+  body:has(#vw-print) .meter{height:6px;margin-top:3px;border:0;background:#e8ece8;border-radius:2px}
+  body:has(#vw-print) .meter span{border-radius:2px}
+  body:has(#vw-print) .snote{font-size:9.5px;color:#555}
+  body:has(#vw-print) .ex-sub{margin:0 0 6px}
 }
 </style>
 </head>
@@ -449,7 +489,7 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
 <script src="fields.js?v=4"></script>
 <script src="report.js?v=12"></script>
 <script src="overview.js?v=7"></script>
-<script src="views.js?v=4"></script>
+<script src="views.js?v=6"></script>
 <script>
 (function () {
   "use strict";
