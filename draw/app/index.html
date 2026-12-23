@@ -16,6 +16,10 @@
       "id": "s_lx2k9a_ab12c",
       "date": "2026-10-21",               // shift START date (YYYY-MM-DD, local)
       "operator": "D. Smith / 1234",      // optional
+      "training": false,                  // true when the operator is training someone today
+      "trainee": "",                      // trainee name when training is true
+      "hasBander": false,                 // true when a bander is on the shift
+      "bander": "",                       // bander name when hasBander is true
       "start": "06:00",                   // HH:MM local, 24h
       "end": "18:00",                     // end <= start means it ends next morning
       "breakMode": "total" | "list",
@@ -689,7 +693,7 @@
   #ml .ldb .ldb-show { background: transparent; color: var(--fg); border: 2px solid var(--fg); border-radius: 3px; font-family: inherit; font-weight: 700; letter-spacing: 0.08em; cursor: pointer; }
   #ml .ldb .ldb-show:active { background: var(--fg); color: #000; }
 
-  /* ===== NEW LAYOUT (Dec 12, 2026): menu button + drawer, Job card / Setup tabs, LOG COIL dock ===== */
+  /* ===== NEW LAYOUT (Dec 12, 2026): menu button + drawer, Job card / Edit Job Card tabs, LOG COIL dock ===== */
   #dash .top.nt-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 0.75rem; row-gap: 0; }
   #dash .nt-legacy { display: none !important; }
   .nt-hide, .dock .det-row, .dock .dock-for-row, .dock .s-more, .v-simple .dock .s-more { display: none !important; }
@@ -763,6 +767,10 @@
   .wz-sec:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
   .wz-sec-h { color: var(--amber); font-size: 0.9rem; letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 0.35rem; }
   .wz-sec-p { color: var(--fg-dim); font-size: 0.85rem; margin: 0 0 0.6rem; }
+  .wz-crew { margin-bottom: 1.25rem; }
+  .wz-crew .pk-opt { flex: 1 1 100%; }
+  .wz-crew .field { margin: 0.75rem 0 0; }
+  .nt-tab { font-size: 0.92rem; }
   /* "Did you mean .450?" under the size boxes */
   .sz-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: -0.4rem 0 0.75rem; padding: 0.5rem 0.6rem; border: 1px solid var(--amber); border-radius: 3px; }
   .sz-hint[hidden] { display: none; }
@@ -834,7 +842,7 @@
     </header>
     <div class="nt-tabs nt-keep" role="tablist" aria-label="Screens">
       <button type="button" role="tab" class="nt-tab on" id="tab-card-btn" aria-selected="true" aria-controls="tab-card">Job card</button>
-      <button type="button" role="tab" class="nt-tab" id="tab-setup-btn" aria-selected="false" aria-controls="tab-setup">Setup</button>
+      <button type="button" role="tab" class="nt-tab" id="tab-setup-btn" aria-selected="false" aria-controls="tab-setup">Edit Job Card</button>
     </div>
     <div class="over-bar" id="over-bar" hidden role="status" aria-live="polite">
       <p class="ob-t" id="over-title"></p>
@@ -852,7 +860,7 @@
       <p class="nt-runcap sub" id="nt-runcap"></p>
     </section>
     <section id="tab-setup" class="nt-keep nt-setup" role="tabpanel" aria-labelledby="tab-setup-btn" hidden>
-      <h2 class="nt-h" id="setup-h">JOB CARD SETUP</h2>
+      <h2 class="nt-h" id="setup-h">EDIT JOB CARD</h2>
       <div id="setup-body"></div>
     </section>
 
@@ -944,7 +952,7 @@
       <button type="button" class="btn hist-btn" id="lookup-open" aria-haspopup="dialog">JOB LOOKUP</button>
       <button type="button" class="btn hist-btn" id="pay-open" aria-haspopup="dialog">PAYCHECK ESTIMATE</button>
       <button type="button" class="btn hist-btn" id="notes-open-2" aria-haspopup="dialog">NOTES ABOUT MY DAY</button>
-      <button type="button" class="btn" id="btn-edit">EDIT SETUP</button>
+      <button type="button" class="btn" id="btn-edit">EDIT SHIFT SETUP</button>
       <button type="button" class="btn warn" id="btn-new">NEW SHIFT</button>
     </div>
     <p class="app-foot sub"><span id="sw-status">Saved on this device</span></p>
@@ -1428,7 +1436,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var now = Date.now();
     return {
       schema: SCHEMA, setupDone: false,
-      shift: { id: uid("s"), date: todayStr(), operator: "", start: "", end: "", breakMode: "total",
+      shift: { id: uid("s"), date: todayStr(), operator: "", training: false, trainee: "", hasBander: false, bander: "",
+        start: "", end: "", breakMode: "total",
         breakTotalMin: 30, breaks: [], createdAt: iso(now), updatedAt: iso(now), dayNotes: "", details: {} },
       machines: [defaultMachine(0)], coils: [], downtime: [], settings: defaultSettings()
     };
@@ -1701,6 +1710,12 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (typeof sh.id === "string" && sh.id) s.id = sh.id.slice(0, 64);
     if (Calc.parseDate(sh.date)) s.date = sh.date;
     s.operator = str(sh.operator, 60);
+    s.trainee = str(sh.trainee, 60).replace(/^\s+|\s+$/g, "");
+    s.training = !!sh.training || !!s.trainee;
+    if (!s.training) s.trainee = "";
+    s.bander = str(sh.bander, 60).replace(/^\s+|\s+$/g, "");
+    s.hasBander = !!sh.hasBander || !!s.bander;
+    if (!s.hasBander) s.bander = "";
     s.start = okClock(sh.start) ? sh.start : "";
     s.end = okClock(sh.end) ? sh.end : "";
     s.breakMode = sh.breakMode === "list" ? "list" : "total";
@@ -1861,6 +1876,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
 
   var state = load();
   function machineById(id) { for (var i = 0; i < state.machines.length; i++) if (state.machines[i].id === id) return state.machines[i]; return null; }
+  function crewBits(s) {
+    s = s || {};
+    return (s.training && s.trainee ? " · Trainee " + s.trainee : "") + (s.hasBander && s.bander ? " · Bander " + s.bander : "");
+  }
   function coilsOf(id) {
     return state.coils.filter(function (c) { return c.machineId === id; })
       .sort(function (a, b) { return Date.parse(a.loggedAt) - Date.parse(b.loggedAt); });
@@ -1874,6 +1893,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var s = state.shift;
     return {
       date: s.date || todayStr(), start: s.start, end: s.end, operator: s.operator,
+      training: !!s.training, trainee: s.trainee || "", hasBander: !!s.hasBander, bander: s.bander || "",
       breakMode: s.breakMode, breakTotalMin: s.breakTotalMin,
       breaks: s.breaks.map(function (b) { return { id: b.id, start: b.start, minutes: b.minutes }; }),
       machines: state.machines.map(function (m) { return { id: m.id, name: m.name, needRate: m.needRate, draw: machineDraw(m), nick: nickOf(m) }; }),
@@ -1915,6 +1935,24 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (attrs && attrs.inputmode === "numeric" && !attrs.pattern) i.setAttribute("pattern", "[0-9]*");   // whole counts: number keypad on iPhone too
     return i;
   }
+  // Training / bander on shift setup: same checkbox style as the job card Pass boxes; the name field shows only when ticked.
+  function wzCrewPick(d, onKey, nameKey, onId, nameId, onLabel, nameLabel) {
+    var wrap = el("div", "field wz-crew");
+    var row = el("div", "pk-opts"); row.setAttribute("role", "group");
+    var lab = el("label", "pk-opt"), cb = el("input");
+    cb.type = "checkbox"; cb.id = onId; cb.checked = !!d[onKey];
+    lab.appendChild(cb); lab.appendChild(el("span", "pk-txt", onLabel)); row.appendChild(lab); wrap.appendChild(row);
+    var ni = input("text", nameId, d[nameKey] || "", { autocomplete: "off", maxlength: "60", placeholder: "Jordan M." });
+    ni.addEventListener("input", function () { d[nameKey] = ni.value; });
+    var nf = field(nameLabel, ni); nf.hidden = !d[onKey]; wrap.appendChild(nf);
+    cb.addEventListener("change", function () {
+      d[onKey] = cb.checked;
+      if (!cb.checked) { d[nameKey] = ""; ni.value = ""; }
+      nf.hidden = !cb.checked;
+      if (cb.checked) { try { ni.focus(); } catch (e) {} }
+    });
+    return wrap;
+  }
 
   function renderWizard() {
     var step = STEPS[wz.step], d = wz.draft, body = $("wz-body");
@@ -1924,7 +1962,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     setText($("wz-step"), "STEP " + (wz.step + 1) + " OF " + STEPS.length);
     $("wz-bar").style.width = Math.round((wz.step + 1) / STEPS.length * 100) + "%";
     $("wz-back").disabled = wz.step === 0;
-    setText($("wz-next"), step === "review" ? (wz.editing ? "SAVE SETUP" : "SUBMIT") : "NEXT");
+    setText($("wz-next"), step === "review" ? (wz.editing ? "SAVE SHIFT SETUP" : "SUBMIT") : "NEXT");
     $("wz-cancel").hidden = !wz.editing;
     var title = "", help = "";
     function stepInto(step, body) {
@@ -2044,6 +2082,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var oi = input("text", "wz-operator", d.operator, { autocomplete: "off", maxlength: "60", placeholder: "A. Rivera" });
       oi.addEventListener("input", function () { d.operator = oi.value; });
       body.appendChild(field("Operator name (optional)", oi));
+      body.appendChild(wzCrewPick(d, "training", "trainee", "wz-training", "wz-trainee", "Training", "Trainee name"));
+      body.appendChild(wzCrewPick(d, "hasBander", "bander", "wz-bander-on", "wz-bander", "Have a bander", "Bander name"));
     }
 
     if (step === "running") {
@@ -2067,7 +2107,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         });
         rl.appendChild(b);
       });
-      if (!rl.childNodes.length) rl.appendChild(el("p", "calc-note", "Save the setup first, then start or pause draws here."));
+      if (!rl.childNodes.length) rl.appendChild(el("p", "calc-note", "Save the shift setup first, then start or pause draws here."));
       body.appendChild(rl);
     }
 
@@ -2095,7 +2135,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
 
     if (step === "review") {
       title = "Check and submit";
-      help = "This sets your day target. You can change it later with EDIT SETUP.";
+      help = "This sets your day target. You can change it later with EDIT SHIFT SETUP.";
       var nums = draftNumbers(d);
       var tbl = el("table", "review"), tb = el("tbody");
       var add2 = function (k, v) { var tr = el("tr"); tr.appendChild(el("td", null, k)); tr.appendChild(el("td", null, v)); tb.appendChild(tr); };
@@ -2107,6 +2147,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       add2("Worked time", nums ? fmtDur(nums.worked) : "-");
       d.machines.forEach(function (m) { add2(m.draw ? drawName(m.draw) : (m.name || "Machine"), fmtInt(m.needRate) + " lbs/hr"); });
       if (d.operator) add2("Operator", d.operator);
+      if (d.training) add2("Trainee", d.trainee || "not named");
+      if (d.hasBander) add2("Bander", d.bander || "not named");
       add2("Day target", nums ? fmtInt(nums.target) + " lbs" : "-");
       tbl.appendChild(tb); body.appendChild(tbl);
       var nowW = Date.now();
@@ -2124,11 +2166,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       return [title, help];
     }
     if (wz.editing) {
-      // EDIT SETUP: the whole setup on one screen
+      // EDIT SHIFT SETUP: the whole shift setup on one screen
       setText($("wz-step"), "SHIFT SETUP"); $("wz-bar").style.width = "100%";
-      $("wz-back").hidden = true; setText($("wz-next"), "SAVE SETUP");
+      $("wz-back").hidden = true; setText($("wz-next"), "SAVE SHIFT SETUP");
       title = "Shift setup";
-      help = "Change anything, then SAVE SETUP. Logged coils, downtime and job cards stay with their draw.";
+      help = "Change anything, then SAVE SHIFT SETUP. Logged coils, downtime and job cards stay with their draw.";
       ["operator", "schedule", "breaks", "count", "machines", "running", "target"].forEach(function (st) {
         var sec = el("section", "wz-sec"); sec.id = "wz-sec-" + st;
         body.appendChild(sec);   // in the page first: the parts look their boxes up by id
@@ -2189,6 +2231,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         if (!(num(m.needRate) > 0 && num(m.needRate) < 1e6)) return "Enter a need rate (lbs/hr) for Draw " + m.draw + ".";
       }
     }
+    if (step === "operator") {
+      if (d.training && !trim(d.trainee)) return "Enter the trainee name.";
+      if (d.hasBander && !trim(d.bander)) return "Enter the bander name.";
+    }
     return "";
   }
 
@@ -2227,6 +2273,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       }
     });
     if (d.operator) rows.push(["Operator", d.operator]);
+    if (d.training) rows.push(["Trainee", trim(d.trainee) || "not named"]);
+    if (d.hasBander) rows.push(["Bander", trim(d.bander) || "not named"]);
     if (nums) rows.push(["Day target", num(d.targetLb) > 0 ? fmtInt(num(d.targetLb)) + " lbs (set by hand; calculated " + fmtInt(nums.target) + ")" : fmtInt(nums.target) + " lbs"]);
     if (wz.editing && d.off) {
       var paused = d.machines.filter(function (m) { var o = m.id && d.off[m.id], l = o && o[o.length - 1]; return l && !l.endAt; });
@@ -2236,7 +2284,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var nd = nextShiftDate(d.start, d.end, Date.now());
       flags.push({ t: "This shift already ended (" + fmtShiftDay(d.date) + "). The dashboard will show it as over.", fix: ["USE " + fmtShiftDay(nd).toUpperCase() + " INSTEAD", function () { d.date = nd; if (wz && STEPS[wz.step] === "review") renderWizard(); }] });
     }
-    return { title: wz.editing ? "SAVE THIS SETUP?" : "START THIS SHIFT?", rows: rows, flags: flags };
+    return { title: wz.editing ? "SAVE THIS SHIFT SETUP?" : "START THIS SHIFT?", rows: rows, flags: flags };
   }
 
   function submitWizard() {
@@ -2267,6 +2315,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     state.downtime = state.downtime.filter(function (x) { return ids[x.machineId] || x.machineId === "all"; });
     var s = state.shift;
     s.date = d.date; s.start = d.start; s.end = d.end; s.operator = str(d.operator, 60).replace(/^\s+|\s+$/g, "");
+    s.training = !!d.training; s.trainee = s.training ? str(d.trainee, 60).replace(/^\s+|\s+$/g, "") : "";
+    s.hasBander = !!d.hasBander; s.bander = s.hasBander ? str(d.bander, 60).replace(/^\s+|\s+$/g, "") : "";
     s.breakMode = d.breakMode === "list" ? "list" : "total";
     s.breakTotalMin = num(d.breakTotalMin) >= 0 ? num(d.breakTotalMin) : 0;
     s.breaks = s.breakMode === "list" ? d.breaks.map(function (b) { return { id: b.id || uid("b"), start: b.start, minutes: num(b.minutes) }; }) : [];
@@ -2321,7 +2371,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       cards[m.id] = { ran: ran, pc: pc, dl: dl, last: last, dtx: dtx, dbt: dbt };
     });
     var s = state.shift;
-    setText($("d-shift"), fmtShiftDay(s.date) + " · " + fmtHHMM(s.start) + " – " + fmtHHMM(s.end) + (s.operator ? " · " + s.operator : ""));
+    setText($("d-shift"), fmtShiftDay(s.date) + " · " + fmtHHMM(s.start) + " – " + fmtHHMM(s.end) + (s.operator ? " · " + s.operator : "") + crewBits(s));
     if (advOpen) renderAdvanced();
     if (dtOpen) renderDowntime();
     if (rcOpen) renderRecent();
@@ -2562,13 +2612,13 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     setText($("d-clock"), fmtClock(now, true));
     paintHead(r);
     var ph = $("d-phase"), phase = "", phCls = "phase";
-    if (r.phase === "invalid") { phase = "SETUP INCOMPLETE · tap EDIT SETUP"; phCls = "phase amber"; }
+    if (r.phase === "invalid") { phase = "SHIFT SETUP INCOMPLETE · tap EDIT SHIFT SETUP"; phCls = "phase amber"; }
     else if (r.phase === "before") { phase = "SHIFT STARTS " + fmtClockDay(r.start, now) + " · in " + fmtDur(r.start - now); phCls = "phase amber"; }
     else if (r.phase === "after") { phase = "SHIFT OVER · final numbers"; phCls = "phase amber"; }
     else if (r.onBreakUntil) { phase = "ON BREAK until " + fmtClock(r.onBreakUntil) + " · pace car paused"; phCls = "phase amber"; }
     else phase = "ON SHIFT · " + fmtDur(r.workedSoFarMs) + " worked · " + fmtDur(r.workedLeftMs) + " left";
     setText(ph, phase); setCls(ph, phCls);
-    setText($("s-phase"), r.phase === "invalid" ? "SETUP INCOMPLETE · tap MORE OPTIONS, then EDIT SETUP" : phase); setCls($("s-phase"), phCls + " s-phase");
+    setText($("s-phase"), r.phase === "invalid" ? "SHIFT SETUP INCOMPLETE · tap MORE OPTIONS, then EDIT SHIFT SETUP" : phase); setCls($("s-phase"), phCls + " s-phase");
     updateOverBar(now);
 
     setText($("d-ran"), fmtInt(r.lbsRan));
@@ -2853,11 +2903,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var head = ["record_type", "shift_id", "shift_date", "operator", "shift_start", "shift_end", "breaks", "machine_id", "machine_slot",
       "machine_name", "need_rate_lb_hr", "record_id", "logged_at", "weight_lb", "coil_no", "heat_no", "size", "notes", "downtime_min", "downtime_reason",
       "downtime_start", "downtime_end", "downtime_lb_deducted", "customer_code", "grade", "run_conditions", "packaging", "day_notes",
-      "start_size", "pass", "coil_count", "paused", "day_target_set_lb"];
+      "start_size", "pass", "coil_count", "paused", "day_target_set_lb", "training", "trainee", "bander"];
     var rows = [head];
     var mrow = function (type, m, rec, det, ext) {
       return [type, s.id, s.date, s.operator, s.start, s.end, breaks, m.id, m.slot, m.name, m.needRate].concat(rec).concat(det || ["", "", "", ""]).concat([s.dayNotes || ""])
-        .concat(ext || ["", "", "", "", ""]);
+        .concat(ext || ["", "", "", "", ""]).concat([s.training ? "yes" : "", s.trainee || "", s.bander || ""]);
     };
     var offTxt = function (m) { return (m.off || []).map(function (o) { return o.startAt + " to " + (o.endAt || "paused now"); }).join("; "); };
     var drow = function (m, d) {
@@ -2945,6 +2995,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     // the next shift that has not ended yet (tapped at 7 PM after a 6-6 day shift -> tomorrow, not a shift that is already over)
     state.shift.id = uid("s"); state.shift.date = nextShiftDate(state.shift.start, state.shift.end, now); state.shift.createdAt = iso(now);
     state.shift.dayNotes = ""; state.shift.details = {}; delete state.shift.underSkip;          // a fresh shift starts with nothing filled in
+    state.shift.training = false; state.shift.trainee = ""; state.shift.hasBander = false; state.shift.bander = "";
     state.machines.forEach(function (m) { m.timerStartedAt = null; m.timerAccumMs = 0; m.off = []; });   // every draw starts running
     delete state.shift.targetLb;                                                                        // a target set by hand was for that shift only
     if (curTab === "setup") { curTab = "card"; setupMid = null; document.documentElement.classList.remove("t-setup"); $("tab-setup").hidden = true; $("setup-body").textContent = ""; markTabs(); }
@@ -3362,7 +3413,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var ss = $("s-status");
     if (st && st.b) {   // big line: lbs ahead/behind (· on pace); smaller line under it: % of the day goal done
       if (ss.textContent !== st.a + st.b) { ss.textContent = ""; ss.appendChild(document.createTextNode(st.a)); ss.appendChild(el("span", "s-pct", st.b)); }
-    } else setText(ss, st ? st.t : (r.phase === "before" ? "Starts when the shift starts" : r.phase === "invalid" ? "Setup incomplete · tap MORE OPTIONS, then EDIT SETUP" : "-"));
+    } else setText(ss, st ? st.t : (r.phase === "before" ? "Starts when the shift starts" : r.phase === "invalid" ? "Shift setup incomplete · tap MORE OPTIONS, then EDIT SHIFT SETUP" : "-"));
     setCls($("s-status"), "s-status" + (st ? " " + st.cls : ""));
     var pj = $("s-proj"); pj.textContent = "";
     var proj = $("p-proj").textContent, hit = $("p-hit").textContent;
@@ -3478,7 +3529,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     return { title: "USE THIS CARD FOR THE NEXT COILS?", rows: rows, flags: flags };
   }
   function openSheet(kind, arg) {
-    if (kind === "details") { var fr = sheetFresh; sheetFresh = false; openSetup(arg, fr); return; }   // the card form lives on the SETUP tab now
+    if (kind === "details") { var fr = sheetFresh; sheetFresh = false; openSetup(arg, fr); return; }   // the card form lives on the EDIT JOB CARD tab
     if (sheetKind) closeSheet();
     sheetKind = kind; sheetArg = arg || null;
     $("sheet").hidden = false;
@@ -3511,7 +3562,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var simpleOnly = function (fn) { return function () { closeSheet(); fn(); }; };
     var full = function (after) { return function () { closeSheet(); setView("full"); if (after) after(); }; };
     return [
-      ["menu-edit", "EDIT SETUP", simpleOnly(function () { $("btn-edit").click(); })],
+      ["menu-edit", "EDIT SHIFT SETUP", simpleOnly(function () { $("btn-edit").click(); })],
       ["menu-ml", "SEND TO MASTER LOG", simpleOnly(function () { $("btn-ml").click(); })],
       ["menu-notes", "DAY NOTES", function () { $("notes-open").click(); }],
       ["menu-det", "THIS CARD", function () { $("dock-det").click(); }],
@@ -3622,7 +3673,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   function renderSheet(r, now) {
     var body = $("sheet-body"), keep = $("sheet-box").scrollTop; body.textContent = "";
     var title = "", ready = raceReady(r);
-    if (r.phase === "invalid") { title = "DETAILS"; body.appendChild(el("p", "sh-sub", isSimple() ? "Finish setup first: tap MORE OPTIONS, then EDIT SETUP." : "Finish setup first: tap EDIT SETUP.")); }
+    if (r.phase === "invalid") { title = "DETAILS"; body.appendChild(el("p", "sh-sub", isSimple() ? "Finish shift setup first: tap MORE OPTIONS, then EDIT SHIFT SETUP." : "Finish shift setup first: tap EDIT SHIFT SETUP.")); }
     else if (sheetKind === "pc") {
       title = "PACE CAR · HOW IT'S WORKED OUT";
       var b0 = el("div", "sh-big", fmtInt(r.paceCar) + " lbs"); b0.id = "sh-pc-big"; body.appendChild(b0);
@@ -4397,7 +4448,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     document.documentElement.classList.add("t-setup");
     $("tab-setup").hidden = false;
     setupSnap = JSON.stringify((state.shift.details || {})[m.id] || null);
-    setText($("setup-h"), (fresh ? "NEW JOB CARD" : "JOB CARD SETUP") + (state.machines.length > 1 ? " \u00b7 " + m.name.toUpperCase() : ""));
+    setText($("setup-h"), (fresh ? "NEW JOB CARD" : "EDIT JOB CARD") + (state.machines.length > 1 ? " \u00b7 " + m.name.toUpperCase() : ""));
     renderDetails($("setup-body"), m.id, !!fresh);
     markTabs(); armGuard(); sizeDock();
     if (then) then(); else { try { window.scrollTo(0, 0); } catch (e) {} }
@@ -4470,6 +4521,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (r && r.workedTotalMs != null) bits.push(r.phase === "before" ? "starts " + fmtClock(r.start) + " \u00b7 " + hrs(r.workedTotalMs) + " run hrs"
       : hrs(r.workedSoFarMs || 0) + " of " + hrs(r.workedTotalMs) + " run hrs");
     if (state.shift.operator) bits.push(state.shift.operator);
+    if (state.shift.training && state.shift.trainee) bits.push("Trainee " + state.shift.trainee);
+    if (state.shift.hasBander && state.shift.bander) bits.push("Bander " + state.shift.bander);
     setText($("nt-sub"), bits.join(" \u00b7 "));
     var run = runningMachines().length, all = state.machines.length, paused = state.machines.filter(isPaused);
     setText($("nt-runcap"), paused.length ? run + " of " + all + " draws running \u00b7 " + paused.map(function (x) { return x.name; }).join(", ") + " paused" : "");
@@ -4532,7 +4585,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         ["nav-switch", "Switch Active Machines", run + " of " + state.machines.length + " running", openSwitch],
         ["nav-new", "New Shift", "", function () { leaveSetup(askNewShift); }, "warn"]]],
       ["Job Card & Weight", [
-        ["nav-card", "Job Card Setup", "", function () { openSetup(dockSel); }],
+        ["nav-card", "Edit Job Card", "", function () { openSetup(dockSel); }],
         ["nav-pack", "Packaging Options", "", function () { openSetup(dockSel, false, function () { var p = $("det-pkg"); if (p) try { p.scrollIntoView({ block: "start" }); } catch (e) {} }); }],
         ["nav-oneoff", "Log One-Off Weight", "", function () { leaveSetup(function () { var m = machineById(dockSel) || state.machines[0]; if (m) askWeight(m, false); }); }]]],
       ["Look Back", [
@@ -4710,6 +4763,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     sRow(dl, "Draw / machines", histDrawLabel(e));
     sRow(dl, "Average lbs/hr", e.lbhr != null ? fmtInt(e.lbhr) + " lbs/hr" : "-");
     sRow(dl, "Shift", (e.start ? fmtHHMM(e.start) : "not set") + " to " + (e.end ? fmtHHMM(e.end) : "not set") + (e.operator ? " · " + e.operator : ""));
+    var hs0 = e.state && e.state.shift ? e.state.shift : {};
+    if (hs0.training && hs0.trainee) sRow(dl, "Trainee", hs0.trainee);
+    if (hs0.hasBander && hs0.bander) sRow(dl, "Bander", hs0.bander);
     sRow(dl, "Coils ran", fmtCoils(histCoils(e)), "", "tot");
     sRow(dl, "Lbs ran", fmtInt(e.lbs) + " lbs", "", "tot");
     body.appendChild(dl);
@@ -4829,6 +4885,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         problems.push(mlName(m) + ": paused " + mlClock(a) + " to " + (b ? mlClock(b) : "the end of the shift (still paused)") + " (switched draws; not downtime)");
       });
     });
+    if (s.training && s.trainee) problems.push("Training: trainee " + str(s.trainee, 60) + ".");
+    if (s.hasBander && s.bander) problems.push("Bander: " + str(s.bander, 60) + ".");
     if (r.targetSet) problems.push("Day target set by hand: " + fmtInt(r.targetSet) + " lbs (calculated " + fmtInt(r.calcTarget) + " lbs); goals are scaled to it.");
     if (st.machines.length > 2) problems.push("Ran " + st.machines.length + " machines; " + (st.machines.length === 3 ? "machine 3 is" : "machines 3 to " + st.machines.length + " are") + " listed under machine slot 2.");
     if (!done) problems.push("Sent before the shift ended (" + fmtClock(now) + "); goals are as of then.");
