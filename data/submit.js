@@ -226,6 +226,14 @@
     put(K.queue, queue().map(function (o) { if (o.id === id && o.held) o.held.kept = true; return o; }));
     status("warn", "Not sent. Kept on this phone only.");
   }
+  /* Tracker MASTER LOG queue: a person tapped SEND after logs were kept or turned down. Ask the server again. */
+  function recheck() {
+    put(K.queue, queue().map(function (o) {
+      if (o.held || o.rejected) { o.held = null; o.rejected = null; o.force = false; o.nextAt = 0; }
+      return o;
+    }));
+    return flush("manual");
+  }
   function schedule() {
     clearTimeout(timer); var q = sendable(); if (!q.length) return;
     var next = Math.min.apply(null, q.map(function (o) { return o.nextAt || 0; }));
@@ -304,7 +312,8 @@
     ".ldb .f{margin-bottom:.9rem}.ldb input{width:100%;height:3.25rem;padding:0 .85rem;background:#000;color:var(--white,#eaffea);border:2px solid var(--fg-dim,#1f9a3e);" +
     "border-radius:3px;font-family:inherit;font-size:1.15rem}.ldb input:focus{outline:none;border-color:var(--fg,#39ff6a)}" +
     ".ldb input::placeholder{color:rgba(57,255,106,.35)}.ldb .row{display:grid;grid-template-columns:minmax(0,1fr) 4.5rem;gap:.5rem}" +
-    ".ldb button{min-height:48px}.ldb .go{width:100%;min-height:60px;font-size:19px;font-weight:bold;background:var(--fg,#39ff6a);color:#000;border:0;letter-spacing:.06em}" +
+    ".ldb button{min-height:48px;user-select:none;-webkit-user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}" +
+    ".ldb .go{width:100%;min-height:60px;font-size:19px;font-weight:bold;background:var(--fg,#39ff6a);color:#000;border:0;letter-spacing:.06em}" +
     ".ldb .go:disabled{opacity:.6}.ldb .st{margin-top:10px;padding:10px;font-size:16px;line-height:1.4;border:1px solid;display:none}" +
     ".ldb .st.ok{display:block;color:var(--fg,#39ff6a);border-color:var(--fg,#39ff6a)}.ldb .st.warn{display:block;color:var(--amber,#ffc23d);border-color:var(--amber,#ffc23d)}" +
     ".ldb .st.bad{display:block;color:var(--red,#ff5f56);border-color:var(--red,#ff5f56)}.ldb .q{color:var(--amber,#ffc23d);font-size:14px;margin-top:8px}" +
@@ -395,7 +404,7 @@
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") flush(false); });
   if (sendable().length) setTimeout(function () { flush(true); }, 1500);
 
-  window.LogDB = { mount: mount, submit: submit, flush: flush, queue: queue, held: held, sendAnyway: sendAnyway, keep: keep,
+  window.LogDB = { mount: mount, submit: submit, flush: flush, queue: queue, held: held, sendAnyway: sendAnyway, keep: keep, recheck: recheck,
     enqueue: enqueue, saveCreds: saveCreds, stats: stats, onChange: onChange, setLabels: setLabels, nextId: nextId,
     status: function () { return lastStatus; }, fromTryout: fromTryout, normDate: normDate, keys: K };
 })();

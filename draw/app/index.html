@@ -602,6 +602,8 @@
   .ml-bar[hidden] { display: none; }
   .ml-bar .ml-msg { flex: 1; min-width: 0; }
   .ml-bar .btn { flex: none; min-height: 2.5rem; padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+  .ml-bar .ml-x { flex: none; width: 2.5rem; height: 2.5rem; padding: 0; background: none; border: 0; color: inherit; font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer;
+                  user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   .ml-bar.ok { color: var(--fg); border-color: var(--fg); }
   .ml-bar.warn { color: var(--amber); border-color: var(--amber); }
   .ml-bar.warn .btn { border-color: var(--amber); color: var(--amber); }
@@ -717,7 +719,7 @@
   .nt-runcap { margin: 0.35rem 0 0; font-size: 0.8rem; }
   .nt-runcap:empty { display: none; }
   .nt-jc { display: block; width: 100%; text-align: left; margin: 0.75rem 0 0; padding: 0.7rem 0.8rem; background: var(--panel); color: var(--fg);
-           border: 1px solid var(--fg-dim); border-radius: 3px; font: inherit; cursor: pointer; }
+           border: 1px solid var(--fg-dim); border-radius: 3px; font: inherit; cursor: default; }
   .nt-jc .jc-h { display: flex; justify-content: space-between; gap: 0.5rem; color: var(--amber); font-size: 0.8rem; letter-spacing: 0.12em; margin-bottom: 0.4rem; }
   .nt-jc dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.75rem; row-gap: 0.2rem; font-size: 0.92rem; }
   .nt-jc dt { color: var(--fg-dim); }
@@ -803,7 +805,7 @@
       <span class="wz-step" id="wz-step"></span>
     </div>
     <div class="wz-progress"><div id="wz-bar"></div></div>
-    <div class="ml-bar" id="ml-bar-w" hidden role="status" aria-live="polite"><span class="ml-msg"></span><button type="button" class="btn small">OPEN</button></div>
+    <div class="ml-bar" id="ml-bar-w" hidden role="status" aria-live="polite"><span class="ml-msg"></span><button type="button" class="btn small">OPEN</button><button type="button" class="ml-x" aria-label="Dismiss">&#10005;</button></div>
     <h2 id="wz-title"></h2>
     <p id="wz-help" class="help"></p>
     <div id="wz-body"></div>
@@ -850,7 +852,7 @@
       <button type="button" class="btn solid" id="over-new">START TODAY'S SHIFT</button>
       <p class="ob-simple">Tap MORE OPTIONS, then NEW SHIFT.</p>
     </div>
-    <div class="ml-bar" id="ml-bar-d" hidden role="status" aria-live="polite"><span class="ml-msg"></span><button type="button" class="btn small">OPEN</button></div>
+    <div class="ml-bar nt-keep" id="ml-bar-d" hidden role="status" aria-live="polite"><span class="ml-msg"></span><button type="button" class="btn small">OPEN</button><button type="button" class="ml-x" aria-label="Dismiss">&#10005;</button></div>
 
     <section id="tab-card" class="nt-keep nt-card" role="tabpanel" aria-labelledby="tab-card-btn">
       <div class="nt-draws">
@@ -877,7 +879,7 @@
       <div class="s-status" id="s-status" role="status">-</div>
     </section>
       <div class="nt-jcw nt-keep" id="nt-jcw">
-        <button type="button" class="nt-jc" id="nt-jc" aria-label="Job card"></button>
+        <div class="nt-jc" id="nt-jc" aria-label="Job card"></div>
         <div class="jc-act" id="jc-act" hidden>
           <button type="button" class="btn jc-new" id="jc-new">FINISH CARD / NEW CARD</button>
         </div>
@@ -4472,7 +4474,6 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   $("tab-setup-btn").addEventListener("click", function () { if (curTab !== "setup") openSetup(dockSel); });
   $("dock-done").addEventListener("click", function () { leaveSetup(); });
   $("dock-other").addEventListener("click", function () { var m = machineById(dockSel) || state.machines[0]; if (m) askWeight(m, false); });
-  $("nt-jc").addEventListener("click", function () { openSetup(dockSel); });
   // FINISH CARD / NEW CARD: under the active job card. Asks first, then clears only that draw's card and opens SETUP for the next one.
   $("jc-new").addEventListener("click", function () {
     var m = detMachine(), d = m ? (state.shift.details || {})[m.id] : null; if (!m || !d) return;
@@ -4492,9 +4493,9 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var m = detMachine(), d = m ? (state.shift.details || {})[m.id] : null;
     var act = $("jc-act"); if (act) act.hidden = !d;
     b.textContent = "";
-    var hd = el("div", "jc-h"); hd.appendChild(el("span", null, "JOB CARD" + (m && state.machines.length > 1 ? " \u00b7 " + m.name.toUpperCase() : ""))); hd.appendChild(el("span", null, "EDIT \u203a"));
+    var hd = el("div", "jc-h"); hd.appendChild(el("span", null, "JOB CARD" + (m && state.machines.length > 1 ? " \u00b7 " + m.name.toUpperCase() : "")));
     b.appendChild(hd);
-    if (!d) { b.appendChild(el("p", "jc-empty", "Blank. Tap to fill it out, or LOG COIL and type the weight.")); b.setAttribute("aria-label", "Job card is blank. Tap to fill it out."); return; }
+    if (!d) { b.appendChild(el("p", "jc-empty", "Blank. Use Edit Job Card to fill it out, or LOG COIL and type the weight.")); b.setAttribute("aria-label", "Job card is blank. Use Edit Job Card to fill it out."); return; }
     var dl = el("dl"), row = function (k, v) { if (!v) return; dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); };
     var pr = cardProgress(m.id);
     var prT = pr ? pr.t : "";
@@ -4511,7 +4512,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     row("Logs", wf ? fmtLb(wf.w) + " lbs a tap" + (d.total && d.coils ? " (" + fmtLb(d.total) + " \u00f7 " + d.coils + ")" : "") + (wf.split ? " \u00b7 " + SPLITS[wf.split].txt + " coil" : "") : "no weight yet");
     row("Note", d.note ? d.note + " (next coil)" : "");
     b.appendChild(dl);
-    b.setAttribute("aria-label", "Job card" + (m ? " on " + m.name : "") + ". Tap to edit.");
+    b.setAttribute("aria-label", "Job card" + (m ? " on " + m.name : ""));
   }
   // header line: the draw you're logging on + run hours so far / for the shift (+ operator)
   function hrs(ms) { return (Math.round(ms / 360000) / 10).toFixed(1); }
@@ -4601,7 +4602,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       ["Data", [
         ["nav-adv", "Advanced", "", function () { leaveSetup(function () { setView("full"); if (!advOpen) $("adv-toggle").click(); try { $("adv-toggle").scrollIntoView({ block: "start" }); } catch (e) {} }); }],
         ["nav-csv", "Download CSV", "", function () { download(fileBase() + ".csv", exportCSV(), "text/csv"); }],
-        ["nav-ml", "Send to Master Log", "", function () { leaveSetup(function () { $("btn-ml").click(); }); }]]]
+        ["nav-ml", "Send to Master Log", "", function () { leaveSetup(function () { $("btn-ml").click(); }); }]].concat(
+        mlCounts().total ? [["nav-ml-q", "Unsent logs", mlCounts().total + " on this phone", function () { leaveSetup(function () { mlOpen("queue"); }); }]] : [])]
     ];
   }
   function renderNav() {
@@ -4949,6 +4951,15 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var q = []; try { q = JSON.parse(localStorage.getItem("logdbQueueV1") || "[]"); } catch (e) {}
     return { pending: q.length, held: 0, kept: 0, rejected: 0, total: q.length, lastSent: null, badCode: false };
   }
+  var ML_DISMISS_KEY = "drawRateMlBarDismissV1";
+  function mlBarKey(kind, msg, x) {
+    var q = window.LogDB ? LogDB.queue() : [];
+    return [kind, msg, x.pending || 0, x.held || 0, x.kept || 0, x.rejected || 0, x.total || 0,
+      q.map(function (o) { return o.id + ":" + (o.held ? (o.held.kept ? "k" : "h") : o.rejected ? "r" : "p"); }).join(",")].join("|");
+  }
+  function mlBarDismissed(key) {
+    try { return localStorage.getItem(ML_DISMISS_KEY) === key; } catch (e) { return false; }
+  }
   function mlPaint() {
     var st = window.LogDB ? mlLast.st : null, x = mlCounts(), now = Date.now();
     if (mlLocal && !window.LogDB) st = mlLocal;
@@ -4965,10 +4976,13 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     else if (x.lastSent && /^T/.test(x.lastSent.key || "") && now - Date.parse(x.lastSent.at) < 18 * 3600000) {
       kind = "ok"; msg = "Last shift sent to the master log \u2713 " + fmtClockDay(Date.parse(x.lastSent.at), now);
     }
+    var key = kind ? mlBarKey(kind, msg, x) : "";
+    var hide = !kind || mlBarDismissed(key);
     ["ml-bar-w", "ml-bar-d"].forEach(function (id) {
       var b = $(id); if (!b) return;
-      b.hidden = !kind; setCls(b, "ml-bar " + kind);
+      b.hidden = hide; setCls(b, "ml-bar" + (id === "ml-bar-d" ? " nt-keep" : "") + (kind ? " " + kind : ""));
       setText(b.querySelector(".ml-msg"), msg); setText(b.querySelector(".btn"), btn);
+      b.dataset.key = key;
     });
     var sb = $("btn-ml"); if (sb) sb.disabled = false;
   }
@@ -5020,7 +5034,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       LogDB.mount(body, mode === "send" ? function () { return mlHasData() ? masterLogPayload(state, Date.now()) : null; }
         : function () { var it = mlQueued(k); return it ? it.payload : null; }, {
         title: mode === "first" ? "YOUR NAME AND CREW CODE" : "SEND TO MASTER LOG", go: mode === "first" ? "SEND IT" : "SEND TO MASTER LOG", key: k,
-        send: function () { if (mode === "send") askWhy(function () { mlSend(true); }); else LogDB.flush("manual"); }
+        send: function () { if (mode === "send") askWhy(function () { mlSend(true); }); else if (LogDB.recheck) LogDB.recheck(); else LogDB.flush("manual"); }
       });
     }
     $("ml").hidden = false;
@@ -5031,7 +5045,16 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   $("ml-close").addEventListener("click", mlClose);
   $("ml").addEventListener("click", function (e) { if (e.target === $("ml")) mlClose(); });
   document.addEventListener("keydown", function (e) { if (mlMode && !askOpen && !cfdOpen && !e.defaultPrevented && e.key === "Escape") mlClose(); });
-  ["ml-bar-w", "ml-bar-d"].forEach(function (id) { var b = $(id); if (b) b.querySelector(".btn").addEventListener("click", function () { mlOpen(mlCounts().total ? "queue" : "send"); }); });
+  ["ml-bar-w", "ml-bar-d"].forEach(function (id) {
+    var b = $(id); if (!b) return;
+    b.querySelector(".btn").addEventListener("click", function () { mlOpen(mlCounts().total ? "queue" : "send"); });
+    var x = b.querySelector(".ml-x");
+    if (x) x.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      try { localStorage.setItem(ML_DISMISS_KEY, b.dataset.key || ""); } catch (err) {}
+      mlPaint();
+    });
+  });
   $("btn-ml").addEventListener("click", function () { askWhy(btnMlGo); });
   function btnMlGo() {
     var ready = window.LogDB && mlHasData() && mlCredsReady();
