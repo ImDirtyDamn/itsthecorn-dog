@@ -349,7 +349,8 @@
        -- page break --
        4 ALL DOWNTIME REASONS ranked by friction (hours lost), highest first
        -- page break --
-       5 LAST QUARTER vs THIS QUARTER (calendar quarters, this one to date), weighted by run hours */
+       5 LAST QUARTER vs THIS QUARTER (calendar quarters, this one to date), weighted by run hours
+       6 LB/HR AND FT/HR per Draw, from round coils with a finish size, vs the period before */
   var EX = ss("dataExecV1") || {};
   var SPLITS = [["tod", "TIME OF DAY"], ["day", "DAY"], ["week", "WEEK"], ["month", "MONTH"]];
   function tons(lbs) { var t = lbs / 2000; return (Math.round(t * 10) / 10).toFixed(1); }
@@ -485,6 +486,7 @@
 
     /* ---- 5 QUARTERS (new printed page) ---- */
     h += '<div class="ex-break"></div>' + quarterHtml(QQ);
+    h += rateHtml(A, P);
     h += '<p class="snote ex-foot noprint">Lb/hr = lbs \u00f7 run hours (hours after breaks and downtime). % of goal counts logs that have a goal. THIN = under ' + THIN + ' run hours.</p>';
     host.querySelector("#vwbody").innerHTML = h; wireBody();
     if (rs.length) { execBreakdown(A, r); each("[data-sp]", function (b) { b.onclick = function () { EX.split = b.dataset.sp; ss("dataExecV1", EX); execBreakdown(A, r); each("[data-sp]", function (x) { x.className = x.dataset.sp === EX.split ? "on" : ""; }); }; }); }
@@ -534,6 +536,90 @@
     T.tonsPerHr = T.hrs > 0 ? (T.hlbs / 2000) / T.hrs : null;
     T.days = Object.keys(T.days).length;
     return T;
+  }
+  // feet = lbs / (2.67 × d²), d = finish diameter in inches. This section only: round coils with a usable finish size.
+  var FT_K = 2.67;
+  function finDia(s) {
+    if (E && E.sizeNum) return E.sizeNum(s);
+    var t = String(s || "").trim().replace(/\s*(?:"|''|in\.?|inch(?:es)?)$/i, "");
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t)) return null;
+    var v = parseFloat(t); return isFinite(v) && v > 0 && v < 10 ? v : null;
+  }
+  function coilFt(lbs, d) {
+    if (!(lbs > 0) || !(d > 0)) return null;
+    var ft = lbs / (FT_K * d * d);
+    return isFinite(ft) && ft > 0 ? ft : null;
+  }
+  function emptyRate() { return { lbs: 0, ft: 0, hrs: 0, ids: {} }; }
+  function rateDone(x) {
+    x.lbhr = x.hrs > 0 ? x.lbs / x.hrs : null;
+    x.fthr = x.hrs > 0 ? x.ft / x.hrs : null;
+    x.ids = Object.keys(x.ids);
+    return x;
+  }
+  // coil share of the log's run hours = coil weight / coil weights on that log (same split as Analyze parts)
+  function ratePack(A) {
+    var logs = {}, by = {}, all = 0, cov = 0, i;
+    var draws = []; for (i = 1; i <= 9; i++) { draws.push(emptyRate()); draws[i - 1].draw = String(i); draws[i - 1].label = "Draw " + i; }
+    var totR = emptyRate(); totR.label = "All"; totR.draw = "";
+    (A && A.logs || []).forEach(function (l) { logs[l.id] = l; });
+    (A && A.coils || []).forEach(function (c) { (by[c.log_id] = by[c.log_id] || []).push(c); });
+    Object.keys(logs).forEach(function (id) {
+      var l = logs[id], cs = by[id] || [], hrs = num(l.net_hours), wsum = 0;
+      cs.forEach(function (c) { wsum += Math.max(num(c.weight) || 0, 0); });
+      if (!cs.length) { all += Math.max(num(l.total_lbs) || 0, 0); return; }
+      cs.forEach(function (c) {
+        var w = Math.max(num(c.weight) || 0, 0); all += w;
+        var d = String(c.shape || "").toLowerCase() === "shape" ? null : finDia(c.finish);
+        var ft = coilFt(w, d); if (ft == null) return;
+        cov += w;
+        var share = wsum > 0 ? w / wsum : 1 / cs.length;
+        var h = hrs > 0 ? hrs * share : 0;
+        var dr = c.draw !== null && c.draw !== undefined && c.draw !== "" ? String(c.draw) : "";
+        var targets = /^[1-9]$/.test(dr) ? [dr] : drawsOf(l);
+        var k = targets.length || 1;
+        totR.lbs += w; totR.ft += ft; totR.hrs += h; totR.ids[id] = 1;
+        targets.forEach(function (t) {
+          var row = draws[+t - 1]; if (!row) return;
+          row.lbs += w / k; row.ft += ft / k; row.hrs += h / k; row.ids[id] = 1;
+        });
+      });
+    });
+    draws.forEach(rateDone); rateDone(totR);
+    totR.cover = all > 0 ? cov / all * 100 : null;
+    totR.covLbs = cov; totR.allLbs = all;
+    return { draws: draws, tot: totR };
+  }
+  function rateChg(a, b, unit) {
+    if (a === null || b === null || !isFinite(a) || !isFinite(b)) return "\u2013";
+    var d = a - b;
+    return arrow(d, true) + f0(Math.abs(d)) + unit + "</span>";
+  }
+  function rateHtml(A, P) {
+    var cur = ratePack(A), prev = P ? ratePack(P) : null;
+    var rows = cur.draws.map(function (r, i) {
+      var p = prev ? prev.draws[i] : null;
+      return { label: r.label, lbhr: r.lbhr, fthr: r.fthr, dlb: p ? r.lbhr : null, dft: p ? r.fthr : null,
+        plb: p ? p.lbhr : null, pft: p ? p.fthr : null, ids: r.ids, thinRow: r.hrs > 0 && r.hrs < THIN };
+    });
+    var t = cur.tot, pt = prev ? prev.tot : null;
+    var total = { label: "All", lbhr: t.lbhr, fthr: t.fthr, plb: pt ? pt.lbhr : null, pft: pt ? pt.fthr : null, ids: t.ids };
+    var h = '<div class="ex-break"></div><div class="ex-keep"><h3 class="ovh ex-sec">6 \u00b7 LB/HR AND FT/HR</h3>';
+    h += table([
+      ["Draw", function (x) { return esc(x.label); }],
+      ["Lb/hr", function (x) { return x.lbhr !== null ? f0(x.lbhr) : "\u2013"; }],
+      ["Lb/hr vs before", function (x) { return rateChg(x.lbhr, x.plb, ""); }],
+      ["Ft/hr", function (x) { return x.fthr !== null ? f0(x.fthr) : "\u2013"; }],
+      ["Ft/hr vs before", function (x) { return rateChg(x.fthr, x.pft, ""); }]
+    ], rows, { total: total, cls: "ex-rate" });
+    function totCell(v) { return v > 0 ? f0(v) : "\u2013"; }
+    h += '<div class="tblwrap"><table class="tbl ex-rate ex-rate-tot"><thead><tr><th></th><th>This period</th><th>Prior period</th></tr></thead><tbody>' +
+      '<tr><td>Pounds</td><td>' + totCell(t.lbs) + '</td><td>' + totCell(pt ? pt.lbs : 0) + '</td></tr>' +
+      '<tr><td>Feet</td><td>' + totCell(t.ft) + '</td><td>' + totCell(pt ? pt.ft : 0) + '</td></tr>' +
+      '</tbody></table></div>';
+    var cov = t.cover !== null ? Math.round(t.cover) + "% of pounds covered" : "no pounds to cover";
+    h += '<p class="snote">' + esc(cov) + " (round coils with a finish size).</p></div>";
+    return h;
   }
   function quarterHtml(QQ) {
     var L = qStats(QQ.LQ), Tt = qStats(QQ.TQ), lq = QQ.lq, tq = QQ.tq;
@@ -773,5 +859,5 @@
     (TABS[name] || daily)();
   }
   root.Views = { show: show, has: function (n) { return !!TABS[n]; }, reset: function () { cache = {}; },
-    _t: { recs: recs, tot: tot, prevOf: prevOf, bucketsFor: bucketsFor } };
+    _t: { recs: recs, tot: tot, prevOf: prevOf, bucketsFor: bucketsFor, ratePack: ratePack } };
 })(window);
