@@ -36,5 +36,37 @@ close("day total uses each coil size and skips shape / blank", day,
 eq("no computable coils", Footage.dayFeet([{ weight: 1000, size: "", shape: "" }], inch), null);
 eq("empty day", Footage.dayFeet([], inch), null);
 
+eq("typical ft/hr draw 1", Footage.typicalFtHr(1), 10090);
+eq("typical ft/hr draw 5", Footage.typicalFtHr(5), 1910);
+eq("typical ft/hr draw 9", Footage.typicalFtHr(9), 2890);
+eq("typical ft/hr unknown draw", Footage.typicalFtHr(0), null);
+eq("typical table stays in footage.js", Object.keys(Footage.TYPICAL_FT_HR).length, 9);
+
+function inch275(s) { return s === ".275" ? 0.275 : s === ".200" ? 0.2 : null; }
+var roundCoils = [
+  { weight: 1603, size: ".275", shape: "" },
+  { weight: 1800, size: ".275", shape: "" }
+];
+close("complete round footage sums every coil", Footage.completeFeet(roundCoils, inch275),
+  1603 / (2.67 * 0.275 * 0.275) + 1800 / (2.67 * 0.275 * 0.275));
+eq("shape coil blocks complete footage", Footage.completeFeet(roundCoils.concat([{ weight: 1800, size: ".275", shape: "shape" }]), inch275), null);
+eq("blank size blocks complete footage", Footage.completeFeet(roundCoils.concat([{ weight: 1500, size: "", shape: "" }]), inch275), null);
+eq("no coils is not complete footage", Footage.completeFeet([], inch275), null);
+
+close("ft/hr from feet and hours", Footage.ftHr(10090, 1), 10090);
+eq("ft/hr needs hours", Footage.ftHr(10090, 0), null);
+eq("ft/hr needs feet", Footage.ftHr(0, 2), null);
+
+// Draw 1 typical 10,090 ft/hr. Small .200 in wire: 2,000 lb is about 18,727 ft.
+var small = [{ weight: 2000, size: ".200", shape: "" }];
+var hint = Footage.smallDiameterHint({ draw: 1, coils: small, sizeInch: inch275, hours: 1 });
+eq("preselect when ft/hr is at or above typical", hint && hint.preselect, true);
+eq("hint names this ft/hr and typical", !!(hint && /ft\/hr/.test(hint.line) && /typical/.test(hint.line)), true);
+var slow = Footage.smallDiameterHint({ draw: 1, coils: [{ weight: 1603, size: ".275", shape: "" }], sizeInch: inch275, hours: 1 });
+eq("no preselect when ft/hr is below typical", slow && slow.preselect, false);
+var mixed = Footage.smallDiameterHint({ draw: 1, coils: small.concat([{ weight: 1800, size: ".275", shape: "shape" }]), sizeInch: inch275, hours: 1 });
+eq("no preselect unless every coil has usable round footage", mixed == null || mixed.preselect === false, true);
+eq("no hint without hours", Footage.smallDiameterHint({ draw: 1, coils: small, sizeInch: inch275, hours: 0 }), null);
+
 if (failed) { console.error(failed + " failed"); process.exit(1); }
 console.log("all passed");
