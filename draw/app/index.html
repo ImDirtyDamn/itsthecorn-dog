@@ -448,6 +448,9 @@
   .big.pace-red, .s-n b.pace-red { color: var(--red); text-shadow: none; }
   .s-proj { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--fg-faint); padding: 0.7rem 0; min-height: 3rem; cursor: pointer; font-size: 0.95rem; color: var(--fg-dim); }
   .s-proj b { color: var(--white); font-weight: 700; }
+  .s-rates { margin: 0.55rem 0 0; color: var(--fg-dim); font-size: 0.92rem; line-height: 1.35; }
+  .s-rates b { color: var(--white); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .s-rates .s-rate-full { display: block; margin-top: 0.15rem; }
   .s-down { display: block; width: 100%; text-align: left; background: rgba(255, 95, 86, 0.12); border: 1px solid var(--red); color: var(--red); font-weight: 700; padding: 0.5rem 0.75rem; min-height: 3rem; margin-top: 0.75rem; cursor: pointer; font-size: 0.95rem; letter-spacing: 0.04em; }
   .s-machines { margin-top: 0.25rem; }
   /* SIMPLE view: LOG COIL and MORE OPTIONS. The card (THIS CARD / NEW CARD) and everything else are in the MORE OPTIONS menu. */
@@ -696,6 +699,8 @@
   #why { z-index: 52; align-items: flex-end; }
   .why-box { max-height: 92vh; overflow-y: auto; }
   .why-sub { color: var(--fg-dim); font-size: 0.95rem; margin: -0.75rem 0 0.9rem; line-height: 1.35; }
+  .why-ft { color: var(--amber); font-size: 0.9rem; margin: -0.45rem 0 0.85rem; line-height: 1.35; }
+  .why-ft[hidden] { display: none; }
   #why-picks .chip { flex: 1 0 40%; white-space: normal; line-height: 1.15; font-size: 0.9rem; overflow: visible; text-overflow: clip; }
   #why-text { margin: 0.75rem 0 1rem; min-height: 4rem; }
   .why-err { color: var(--red); font-size: 0.9rem; margin: -0.5rem 0 0.9rem; }
@@ -884,6 +889,7 @@
       <div class="bar s-bar" aria-hidden="true"><div class="fill" id="s-fill"></div><div class="mark" id="s-mark"></div></div>
       <div class="legend s-legend"><span>Bar = lbs ran · <i class="s-key"></i> Master Draw Block</span><span id="s-target"></span></div>
       <div class="s-status" id="s-status" role="status">-</div>
+      <p class="s-rates" id="s-rates"></p>
     </section>
       <div class="nt-jcw nt-keep" id="nt-jcw">
         <div class="nt-jc" id="nt-jc" aria-label="Job card"></div>
@@ -934,6 +940,7 @@
       <span class="lbl">Projection at current pace</span>
       <dl class="rows">
         <div><dt>Current pace</dt><dd id="p-pace">-</dd></div>
+        <div><dt>Full shift rate</dt><dd id="p-full">-</dd></div>
         <div><dt>Projected finish</dt><dd id="p-proj">-</dd></div>
         <div><dt>vs day target</dt><dd id="p-vs">-</dd></div>
         <div><dt id="p-hit-lbl">Hit target at</dt><dd id="p-hit">-</dd></div>
@@ -1035,6 +1042,7 @@
   <div class="ask-box why-box">
     <p class="ask-msg" id="why-title">You're under goal. What slowed you down?</p>
     <p class="why-sub" id="why-sub"></p>
+    <p class="why-ft" id="why-ft" hidden></p>
     <div class="det-tags" id="why-picks" role="group" aria-label="Reasons"></div>
     <textarea class="in" id="why-text" rows="2" maxlength="300" placeholder="Anything else (optional)" aria-label="More about why"></textarea>
     <p class="why-err" id="why-err" role="alert" hidden>Picked Other: type a few words about what happened, or tap SKIP.</p>
@@ -1229,6 +1237,7 @@ var Calc = (function () {
     var Wms = win ? worked(win, breaks, win.start, win.end) : 0;
     if (!win || Wms <= 0) {
       out.machines = machines.map(function (m) { return { id: m.id, lbs: byId[m.id], target: null, paceCar: null, delta: null, deltaPct: null, downMs: 0, downLb: 0, downSoFarLb: 0 }; });
+      out.fullShiftNetMs = 0; out.fullShiftRate = null;
       return out;
     }
     var t = Math.min(Math.max(now, win.start), win.end);
@@ -1307,6 +1316,13 @@ var Calc = (function () {
     out.deltaPct = PC > 0 ? D / PC * 100 : null;
     out.pace = wms >= PACE_MIN_WORKED_MS ? L / (wms / HOUR) : null;
     out.paceWaitMs = wms >= PACE_MIN_WORKED_MS ? 0 : PACE_MIN_WORKED_MS - wms;
+    // Full-shift rate for the paper copy: total lbs / (scheduled hours minus breaks and logged downtime, through scheduled end).
+    var minDown = Infinity;
+    out.machines.forEach(function (mr) { minDown = Math.min(minDown, mr.downMs || 0); });
+    if (!isFinite(minDown)) minDown = 0;
+    var fullNetMs = Math.max(0, Wms - minDown);
+    out.fullShiftNetMs = fullNetMs;
+    out.fullShiftRate = fullNetMs > 0 ? L / (fullNetMs / HOUR) : null;
     out.projected = out.pace == null ? null : L + out.pace * (leftMs / HOUR);
     out.projDelta = out.projected == null ? null : out.projected - T;
     out.projPct = out.projected == null || !(T > 0) ? null : (out.projected - T) / T * 100;
@@ -2693,10 +2709,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     // projection
     var note = "";
     if (r.phase === "invalid") {
-      ["p-pace", "p-proj", "p-vs", "p-hit", "p-catch"].forEach(function (id) { setText($(id), "-"); });
+      ["p-pace", "p-full", "p-proj", "p-vs", "p-hit", "p-catch"].forEach(function (id) { setText($(id), "-"); });
     } else {
       var paceOk = r.pace != null && r.pace > 0;
       setText($("p-pace"), paceOk ? fmtInt(r.pace) + " lbs/hr" : "-");
+      setText($("p-full"), r.fullShiftRate != null && r.fullShiftRate >= 0 && r.phase !== "before" ? fmtInt(r.fullShiftRate) + " lbs/hr" : "-");
       setText($("p-proj"), paceOk || r.phase === "after" ? fmtInt(r.projected == null ? r.lbsRan : r.projected) + " lbs" : "-");
       var vsTxt = "-", vsCls = "";
       if (paceOk || r.phase === "after") {
@@ -2723,7 +2740,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       setText($("p-catch"), cu); setCls($("p-catch"), cuCls);
 
       if (r.phase === "before") note = "Projection starts once you have 10 minutes on the clock.";
-      else if (r.phase === "after") { var aft = dayFootage(); note = (r.targetHit ? "Shift over. Target made." : "Shift over.") + (aft != null ? " Day footage " + Footage.fmtFt(aft) + "." : ""); }
+      else if (r.phase === "after") { var aft = dayFootage(); note = (r.targetHit ? "Shift over. Target made." : "Shift over.") + (r.fullShiftRate != null ? " Full shift rate " + fmtInt(r.fullShiftRate) + " lbs/hr." : "") + (aft != null ? " Day footage " + Footage.fmtFt(aft) + "." : ""); }
       else if (r.pace == null) note = "Projection starts after 10 minutes worked (" + fmtDur(r.paceWaitMs) + " to go).";
       else if (r.pace === 0) note = "No lbs logged yet. Log a coil to see a projection.";
       else if (r.onBreakUntil) note = "On break: the clock and Master Draw Block are paused.";
@@ -3456,11 +3473,13 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       if (ss.textContent !== st.a + st.b) { ss.textContent = ""; ss.appendChild(document.createTextNode(st.a)); ss.appendChild(el("span", "s-pct", st.b)); }
     } else setText(ss, st ? st.t : (r.phase === "before" ? "Starts when the shift starts" : r.phase === "invalid" ? "Shift setup incomplete · tap MORE OPTIONS, then EDIT SHIFT SETUP" : "-"));
     setCls($("s-status"), "s-status" + (st ? " " + st.cls : ""));
+    paintRates(r);
     var pj = $("s-proj"); pj.textContent = "";
     var proj = $("p-proj").textContent, hit = $("p-hit").textContent;
     if (proj !== "-") {
       pj.appendChild(document.createTextNode("Projected finish ")); pj.appendChild(el("b", null, proj));
       if (hit !== "-") pj.appendChild(document.createTextNode(" · " + (r.targetHit || r.phase === "after" || hitShort(r) ? hit : "hits target " + hit)));
+      if (r.phase === "after" && r.fullShiftRate != null) pj.appendChild(document.createTextNode(" · Full shift rate " + fmtInt(r.fullShiftRate) + " lbs/hr"));
     } else pj.appendChild(document.createTextNode($("p-note").textContent || "Projection starts after 10 minutes worked."));
     // red strip: only while a machine is down right now
     var downs = state.machines.filter(function (m) { return downNow(m.id); });
@@ -3758,7 +3777,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     } else if (sheetKind === "proj") {
       title = "PROJECTION AT CURRENT PACE";
       var dl3 = el("dl", "sh-rows");
-      [["Current pace", "p-pace"], ["Projected finish", "p-proj"], ["vs day target", "p-vs"], [$("p-hit-lbl").textContent, "p-hit"], ["Catch-up rate", "p-catch"]].forEach(function (x) {
+      [["Current pace", "p-pace"], ["Full shift rate", "p-full"], ["Projected finish", "p-proj"], ["vs day target", "p-vs"], [$("p-hit-lbl").textContent, "p-hit"], ["Catch-up rate", "p-catch"]].forEach(function (x) {
         var d = sRow(dl3, x[0], $(x[1]).textContent, $(x[1]).className); d.id = "sh-" + x[1];
       });
       body.appendChild(dl3);
@@ -3767,6 +3786,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         p3.appendChild(document.createTextNode("Pace = lbs ran ÷ worked hours so far: "));
         p3.appendChild(el("b", null, fmtInt(r.lbsRan) + " ÷ " + fmtDur(r.workedSoFarMs) + " = " + fmtInt(r.pace) + " lbs/hr"));
         p3.appendChild(el("br"));
+        if (r.fullShiftRate != null) {
+          p3.appendChild(document.createTextNode("Full shift rate = lbs ran ÷ scheduled hours minus breaks and downtime: "));
+          p3.appendChild(el("b", null, fmtInt(r.lbsRan) + " ÷ " + fmtDur(r.fullShiftNetMs) + " = " + fmtInt(r.fullShiftRate) + " lbs/hr"));
+          p3.appendChild(el("br"));
+        }
         p3.appendChild(document.createTextNode("Finish = lbs ran + pace × worked time left: "));
         p3.appendChild(el("b", null, fmtInt(r.lbsRan) + " + " + fmtInt(r.pace) + " × " + fmtDur(r.workedLeftMs) + " = " + fmtInt(r.projected) + " lbs"));
         p3.appendChild(document.createTextNode(" vs a day target of " + fmtInt(r.target) + " lbs (after downtime). Catch-up rate is what you'd need from now on to still make it."));
@@ -3928,6 +3952,44 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     return n != null ? Footage.fmtFt(n) : "";
   }
   function dayFootage() { return window.Footage ? Footage.dayFeet(state.coils, sizeInch) : null; }
+  function fmtLbHr(n) { return n != null && isFinite(n) && n >= 0 ? fmtInt(n) + " lbs/hr" : "-"; }
+  function paintRates(r) {
+    var box = $("s-rates"); if (!box) return;
+    box.textContent = "";
+    if (!r || r.phase === "invalid" || r.phase === "before") { box.hidden = true; return; }
+    box.hidden = false;
+    var live = r.pace != null && r.pace > 0 ? fmtLbHr(r.pace) : "-";
+    box.appendChild(document.createTextNode("Live rate "));
+    box.appendChild(el("b", null, live));
+    var full = el("span", "s-rate-full");
+    full.appendChild(document.createTextNode("Full shift rate "));
+    full.appendChild(el("b", null, fmtLbHr(r.fullShiftRate)));
+    box.appendChild(full);
+  }
+  function machineHoursSoFar(mr, r) {
+    var ms = (r && r.workedSoFarMs || 0) - (mr && mr.downSoFarMs || 0) - (mr && mr.offSoFarMs || 0);
+    return ms > 0 ? ms / 3600000 : 0;
+  }
+  function footageWhyHint() {
+    if (!window.Footage || !Footage.smallDiameterHint) return null;
+    var r;
+    try { r = Calc.compute(state, Date.now()); } catch (e) { return null; }
+    var hits = [];
+    state.machines.forEach(function (m, i) {
+      var hint = Footage.smallDiameterHint({
+        draw: machineDraw(m),
+        coils: coilsOf(m.id),
+        sizeInch: sizeInch,
+        hours: machineHoursSoFar(r.machines[i], r)
+      });
+      if (hint && hint.preselect) hits.push({ name: m.name, hint: hint });
+    });
+    if (!hits.length) return { preselect: false, line: "" };
+    var line = hits.length === 1 && state.machines.length < 2
+      ? hits[0].hint.line
+      : hits.map(function (h) { return h.name + " is at " + fmtInt(h.hint.ftHr) + " ft/hr vs typical " + fmtInt(h.hint.typical) + " ft/hr."; }).join(" ");
+    return { preselect: true, line: line };
+  }
   function paintFootage() {
     var n = dayFootage(), t = n != null ? Footage.fmtFt(n) : "";
     ["s-ft", "d-ft"].forEach(function (id) {
@@ -4287,13 +4349,17 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var u = null; try { u = underInfo(Date.now()); } catch (e) {}
     var sk = state.shift.underSkip;
     if (!u || hasUnderReason() || sk === "end" || sk === u.key) { go(); return; }
-    var picks = [], box = $("why-picks"); box.textContent = "";
+    var hint = null; try { hint = footageWhyHint(); } catch (e) { hint = null; }
+    var picks = hint && hint.preselect ? ["Small diameter (linear feet)"] : [], box = $("why-picks"); box.textContent = "";
     WHY.forEach(function (t, i) {
-      var b = el("button", "btn chip", t); b.type = "button"; b.id = "why-p-" + i; b.setAttribute("aria-pressed", "false");
+      var on = picks.indexOf(t) >= 0;
+      var b = el("button", "btn chip" + (on ? " on" : ""), t); b.type = "button"; b.id = "why-p-" + i; b.setAttribute("aria-pressed", on ? "true" : "false");
       b.addEventListener("click", function () { var k = picks.indexOf(t); if (k >= 0) picks.splice(k, 1); else picks.push(t); b.className = "btn chip" + (k < 0 ? " on" : ""); b.setAttribute("aria-pressed", String(k < 0)); whyOtherHint(picks); if (t === "Other" && k < 0) { try { $("why-text").focus(); } catch (e) {} } });
       box.appendChild(b);
     });
     $("why-text").value = ""; $("why-text").placeholder = WHY_PH; if ($("why-err")) $("why-err").hidden = true;
+    var ftEl = $("why-ft");
+    if (ftEl) { ftEl.hidden = !(hint && hint.preselect && hint.line); setText(ftEl, hint && hint.line ? hint.line : ""); }
     setText($("why-sub"), fmtInt(u.short) + " lbs " + (u.done ? "under the shift goal" : "behind the Master Draw Block") + (u.pct != null ? " · " + u.pct.toFixed(0) + "% of goal done" : "") + ". Tap what happened. It goes to the master log with your day notes. Or SKIP.");
     whyOpen = { go: go, picks: picks, key: u.key };
     $("why").hidden = false;
@@ -4822,6 +4888,15 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var dl = el("dl", "sh-rows");
     sRow(dl, "Draw / machines", histDrawLabel(e));
     sRow(dl, "Average lbs/hr", e.lbhr != null ? fmtInt(e.lbhr) + " lbs/hr" : "-");
+    var histFull = null;
+    try {
+      if (e.state && e.state.shift) {
+        var hf = { shift: e.state.shift, machines: e.state.machines || [], coils: e.state.coils || [], downtime: e.state.downtime || [] };
+        var hwin = Calc.shiftWindow(hf.shift);
+        if (hwin) histFull = Calc.compute(hf, hwin.end + 60000).fullShiftRate;
+      }
+    } catch (err) { histFull = null; }
+    if (histFull != null) sRow(dl, "Full shift rate", fmtInt(histFull) + " lbs/hr");
     sRow(dl, "Shift", (e.start ? fmtHHMM(e.start) : "not set") + " to " + (e.end ? fmtHHMM(e.end) : "not set") + (e.operator ? " · " + e.operator : ""));
     var hs0 = e.state && e.state.shift ? e.state.shift : {};
     if (hs0.training && hs0.trainee) sRow(dl, "Trainee", hs0.trainee);
