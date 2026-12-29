@@ -485,7 +485,7 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   <div class="hbtns"><button id="lockbtn" type="button" class="ghost" hidden>LOCK</button><a class="back" href="/draw/app/">&larr; TRACKER</a></div>
 </header>
 <nav class="tabs vtabs" id="tabs" hidden aria-label="Views"><button type="button" data-v="daily">DAILY SUMMARY</button><button type="button" data-v="exec">EXECUTIVE REPORT</button><button type="button" data-v="operator">BY OPERATOR</button><button type="button" data-v="machine">BY MACHINE</button><button type="button" data-v="customer">BY CUSTOMER</button><button type="button" data-v="date">BY DATE</button><!-- FUTURE: <button type="button" data-v="downtime">DOWNTIME</button> (views.js TABS) --><button type="button" id="morebtn" aria-haspopup="true" aria-expanded="false">MORE &#9662;</button></nav>
-<div class="moremenu" id="moremenu" hidden role="menu" aria-label="More views"><button type="button" role="menuitem" data-v="logs">LOGS<small>every log &middot; search &middot; open, Revisit &middot; export CSV</small></button><button type="button" role="menuitem" data-v="home">WEEK AT A GLANCE<small>the old HOME page &middot; flags, duplicates</small></button><button type="button" role="menuitem" data-v="analyze">ANALYZE<small>charts &middot; Granular Analysis builder</small></button><button type="button" role="menuitem" data-v="lookup">JOB LOOKUP<small>past runs and job tips</small></button><button type="button" role="menuitem" data-v="report">PDF REPORT<small>pick the sections, make the PDF</small></button><a role="menuitem" href="old/">OLD VERSION OF THIS SITE<small>saved for now, same logs</small></a></div>
+<div class="moremenu" id="moremenu" hidden role="menu" aria-label="More views"><button type="button" role="menuitem" data-v="logs">LOGS<small>every log &middot; search &middot; open, Revisit &middot; export CSV</small></button><button type="button" role="menuitem" data-v="home">WEEK AT A GLANCE<small>the old HOME page &middot; flags, duplicates</small></button><button type="button" role="menuitem" data-v="analyze">ANALYZE<small>charts &middot; Granular Analysis builder</small></button><button type="button" role="menuitem" data-v="lookup">JOB LOOKUP<small>past runs and job tips</small></button><button type="button" role="menuitem" data-v="scheduler">SCHEDULER LOOKUP<small>past run hours and lb/hr for scheduling</small></button><button type="button" role="menuitem" data-v="report">PDF REPORT<small>pick the sections, make the PDF</small></button><a role="menuitem" href="old/">OLD VERSION OF THIS SITE<small>saved for now, same logs</small></a></div>
 <main id="app"></main>
 <div class="overlay" id="detail" hidden role="dialog" aria-label="Log detail"><div class="ovtop"><b id="dtitle">LOG</b><button id="dclose" type="button">CLOSE</button></div><div id="dbody"></div></div>
 <div class="confirm" id="confirm" hidden role="alertdialog" aria-label="Confirm"><div class="box"><b id="ctitle">DELETE THIS LOG?</b><p id="cmsg"></p><ul class="diffl" id="clist" hidden></ul>
@@ -496,6 +496,7 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
 <script src="analyze.js?v=16"></script>
 <script src="granular.js?v=5"></script>
 <script src="lookup.js?v=6"></script>
+<script src="scheduler.js?v=2"></script>
 <script src="fields.js?v=7"></script>
 <script src="report.js?v=13"></script>
 <script src="overview.js?v=7"></script>
@@ -562,12 +563,12 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   }
 
   /* ---------- lock screen ---------- */
-  var MORE = ["logs", "home", "analyze", "lookup", "report"];
+  var MORE = ["logs", "home", "analyze", "lookup", "scheduler", "report"];
   function setTabs() {
     $("tabs").hidden = false;
     Array.prototype.forEach.call(document.querySelectorAll("#tabs button[data-v],#moremenu [data-v]"), function (b) { b.className = b.dataset.v === view ? "on" : ""; });
     var mi = MORE.indexOf(view), mb = $("morebtn");
-    mb.className = mi >= 0 ? "on" : ""; mb.innerHTML = mi >= 0 ? ["LOGS", "WEEK", "ANALYZE", "LOOKUP", "PDF"][mi] + " &#9662;" : "MORE &#9662;";
+    mb.className = mi >= 0 ? "on" : ""; mb.innerHTML = mi >= 0 ? ["LOGS", "WEEK", "ANALYZE", "LOOKUP", "SCHED", "PDF"][mi] + " &#9662;" : "MORE &#9662;";
   }
   function showMore(on) { $("moremenu").hidden = !on; $("morebtn").setAttribute("aria-expanded", on ? "true" : "false"); }
   $("morebtn").onclick = function (e) { e.stopPropagation(); showMore($("moremenu").hidden); };
@@ -586,6 +587,9 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
       setTabs(); $("lockbtn").hidden = false;
       $("app").innerHTML = '<h3 style="margin-top:16px">JOB LOOKUP</h3><div id="jlhost"></div>';
       window.JobLookup.mount($("jlhost"), { auth: function () { return { "X-Admin-Code": code() }; }, needCode: false, canTip: false });
+    } else if (view === "scheduler" && window.Scheduler) {
+      setTabs(); $("lockbtn").hidden = false;
+      window.Scheduler.show($("app"), { api: api, esc: esc, day: day, n0: n0, n1: n1, toast: toast });
     } else if (view === "home" && window.Overview) {
       setTabs(); $("lockbtn").hidden = false;
       window.Overview.show($("app"), { api: api, esc: esc, day: day, n0: n0, n1: n1, toast: toast, open: openDetail });
@@ -601,14 +605,14 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   var rawT = 0;
   if (window.Excl) Excl.onChange(function () {
     var y = window.pageYOffset || 0; rawMode = true; clearTimeout(rawT); rawT = setTimeout(function () { rawMode = false; }, 6000);
-    sumExact = null; coilQs = null; if (window.Analyze) window.Analyze.reset(); if (window.Views) window.Views.reset();
+    sumExact = null; coilQs = null; if (window.Analyze) window.Analyze.reset(); if (window.Views) window.Views.reset(); if (window.Scheduler) window.Scheduler.reset();
     if (!$("app") || $("tabs").hidden) return;
     start();
     [60, 250, 600].forEach(function (t) { setTimeout(function () { window.scrollTo(0, y); }, t); });
   });
   function renderLock(err) {
     RAW = {};
-    $("lockbtn").hidden = true; $("tabs").hidden = true; showMore(false); if (window.Analyze) window.Analyze.reset();
+    $("lockbtn").hidden = true; $("tabs").hidden = true; showMore(false); if (window.Analyze) window.Analyze.reset(); if (window.Scheduler) window.Scheduler.reset();
     $("app").innerHTML = '<div class="lock"><form id="lockform" class="panel" autocomplete="off">' +
       '<div class="field"><label class="lbl" for="pass">Passcode</label><input class="in" id="pass" type="password" placeholder="passcode" autocomplete="current-password" required></div>' +
       (err ? '<div class="msg bad" role="alert">' + esc(err) + '</div>' : "") +
