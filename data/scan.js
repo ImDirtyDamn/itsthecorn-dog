@@ -361,6 +361,22 @@
     return notes;
   }
 
+  function fillBlankNeedRates(s) {
+    if (!s || !window.Fields || !Fields.needRateForDraw) return;
+    var draws = [];
+    (s.machines || []).forEach(function (sl) {
+      (sl.segments || []).forEach(function (sg) {
+        if (sg.machine) draws.push(sg.machine);
+        if (num(sg.goal) === null && sg.machine) sg.goal = Fields.needRateForDraw(sg.machine);
+      });
+    });
+    s.totals = s.totals || {};
+    if (num(s.totals.goal_lbhr) === null && draws.length && Fields.needRateForDraws) {
+      var sum = Fields.needRateForDraws(draws);
+      if (sum > 0) s.totals.goal_lbhr = sum;
+    }
+  }
+
   // take the card total out of the coil rows (it is never a coil) and run the checks
   function prep(c) {
     var s = c.data.scan, notes = [];
@@ -397,6 +413,7 @@
       notes.push(fmtW(tr.w) + " lbs is the card total (upper right), not a coil, so it was taken out of the coil list" + (c.opts.coilsOnly ? " and kept to check the weights." : "."));
     }
     if (notes.length) c.totalNote = notes.join(" ");
+    fillBlankNeedRates(s);
     var cm = cardMath(s);
     // a weight one digit off: offer the fix next to the box
     cm.issues.forEach(function (x) {
@@ -501,6 +518,14 @@
     host.querySelectorAll("[data-p]").forEach(function (el) {
       var clear = function () { el.classList.remove("scan-unclear", "scan-check"); var n = el.parentNode.querySelector(".scan-hint"); if (n) n.remove(); };
       el.addEventListener("input", clear); el.addEventListener("change", clear);
+      if (/\.machine$/.test(el.getAttribute("data-p") || "") && /^machines\./.test(el.getAttribute("data-p") || "")) {
+        el.addEventListener("change", function () {
+          var p = el.getAttribute("data-p").replace(/\.machine$/, ".goal");
+          var goal = host.querySelector('[data-p="' + p + '"]');
+          if (goal && !String(goal.value || "").trim() && window.Fields && Fields.needRateForDraw && el.value)
+            goal.value = String(Fields.needRateForDraw(el.value));
+        });
+      }
     });
     var liveAvg = function (i) {
       var w = host.querySelector('[data-p="coils.' + i + '.weight"]'), cd = host.querySelector('[data-p="coils.' + i + '.coils_drawn"]'), o = host.querySelector("#sc-avg-" + i);

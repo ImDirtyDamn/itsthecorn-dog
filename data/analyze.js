@@ -40,8 +40,9 @@
   var PACKS = ["Furnace work", "Full coil, 4 steel bands", "Full coil, nylon", "Full coil, off carrier", "1/2 cut, nylon", "1/2 cut, 4 steel bands",
     "Cut in thirds, 4 steel bands", "No banding", "Mac Fogg", "Mac Fogg + a belly", "Other"];
   function packLabel(c) {
+    if (root.Fields && root.Fields.packAbbrevStored) return root.Fields.packAbbrevStored(c.packaging, c.packaging_other);
     var p = String(c.packaging || "").trim().replace(/\s+/g, " "), o = String(c.packaging_other || "").trim().replace(/\s+/g, " ");
-    return p === "Other" && o ? "Other: " + o : p;
+    return p === "Other" && o ? o : p;
   }
   function custLabel(c) { return String(c.customer_code || "").trim().replace(/\s+/g, "").toUpperCase(); }
   function tagList(s) { var o = []; String(s || "").split(",").forEach(function (t) { t = t.trim(); if (t && o.indexOf(t) < 0) o.push(t); }); return o; }

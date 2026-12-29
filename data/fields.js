@@ -12,7 +12,11 @@
       Salvia, Other. The input stays the stored value (a plain string) and keeps its listeners; it only shows
       when Other is picked, for typing the compound. A saved known value picks it; anything else picks Other.
    4) GRADE. Fields.grade(v): uppercase, trimmed, letter suffix dropped ("4037 CHQ" -> "4037"), B in 10B21 kept.
-   5) DATES. Fields.niceDate("2026-11-13") -> "Fri Nov 13, 2026"; niceDate(v, true) -> "Fri Nov 13". Display only. */
+   5) DATES. Fields.niceDate("2026-11-13") -> "Fri Nov 13, 2026"; niceDate(v, true) -> "Fri Nov 13". Display only.
+   6) DRAW NEED RATES. Default lb/hr for Draw 1-9. Unknown draws use 2800. Used by the tracker setup, the
+      Master Log views when a log has no recorded goal, and the sheet reader when a need-rate box is blank.
+   7) PACKAGING ABBREVIATIONS. Display and Master Log text use one short form, e.g. "3B · STL · 1/2 · CB, NWB".
+      Job-card checkbox labels stay spelled out. Stored long and short text is mapped on display only. */
 (function () {
   "use strict";
   if (window.Fields) return;
@@ -216,6 +220,162 @@
     var m = /^(\d+(?:[A-Z]\d+)?)(?:\s+[A-Z]{1,5}|\s*CH[QO0])$/.exec(t);
     return m ? m[1] : t;
   }
+  /* Default need rates (lb/hr). Draw 1+4 and Draw 2+6 are paired; the seven operator totals average 2800. */
+  var DRAW_NEED_RATES = { 1: 1250, 2: 2050, 3: 2800, 4: 1250, 5: 3300, 6: 850, 7: 2800, 8: 2500, 9: 2800 };
+  var DRAW_NEED_FALLBACK = 2800;
+  var OLD_GENERIC_RATE = 2800;
+  function drawNum(v) {
+    if (v === null || v === undefined || v === "") return null;
+    var m = /^\s*(?:draw|d)?\s*#?\s*([1-9])\s*$/i.exec(String(v));
+    if (m) return +m[1];
+    var n = +v;
+    return n >= 1 && n <= 9 && n % 1 === 0 ? n : null;
+  }
+  function needRateForDraw(draw) {
+    var n = drawNum(draw);
+    return n && DRAW_NEED_RATES[n] ? DRAW_NEED_RATES[n] : DRAW_NEED_FALLBACK;
+  }
+  function needRateForDraws(draws) {
+    var seen = {}, sum = 0, any = false;
+    (draws || []).forEach(function (d) {
+      var n = drawNum(d);
+      if (!n || seen[n]) return;
+      seen[n] = 1; any = true; sum += needRateForDraw(n);
+    });
+    return any ? sum : 0;
+  }
+  function posNum(v) { var n = +v; return isFinite(n) && n > 0 ? n : 0; }
+  function logDraws(l, machines, coils) {
+    var draws = String(l && l.draws || "").split(",").filter(Boolean);
+    if (!draws.length) (machines || []).forEach(function (m) { if (m && (m.draw != null && m.draw !== "" || m.machine)) draws.push(m.draw != null && m.draw !== "" ? m.draw : m.machine); });
+    if (!draws.length) (coils || []).forEach(function (c) { if (c && c.draw != null && c.draw !== "") draws.push(c.draw); });
+    return draws;
+  }
+  /* Fill missing goals on a GET /analyze, /logs or /logs/:id answer. In-memory only: stored logs stay as they are. */
+  function fillGoalFallbacks(j) {
+    if (!j || typeof j !== "object") return j;
+    var logs = Array.isArray(j.logs) ? j.logs : (j.log ? [j.log] : []);
+    var machines = Array.isArray(j.machines) ? j.machines : [];
+    var coils = Array.isArray(j.coils) ? j.coils : [];
+    var byM = {}, byC = {};
+    machines.forEach(function (m) { if (m && m.log_id != null) (byM[m.log_id] = byM[m.log_id] || []).push(m); });
+    coils.forEach(function (c) { if (c && c.log_id != null) (byC[c.log_id] = byC[c.log_id] || []).push(c); });
+    machines.forEach(function (m) {
+      if (!m || posNum(m.goal_lbhr)) return;
+      var rate = needRateForDraw(m.draw != null && m.draw !== "" ? m.draw : m.machine);
+      m.goal_lbhr = rate;
+      if (!posNum(m.goal_lbs) && posNum(m.run_hours)) m.goal_lbs = Math.round(rate * +m.run_hours);
+    });
+    logs.forEach(function (l) {
+      if (!l || posNum(l.goal_lbhr) || posNum(l.goal_lbs)) return;
+      var rate = needRateForDraws(logDraws(l, byM[l.id], byC[l.id]));
+      if (!(rate > 0)) return;
+      l.goal_lbhr = rate;
+      if (!posNum(l.goal_lbs) && posNum(l.net_hours)) l.goal_lbs = Math.round(rate * +l.net_hours);
+      if (l.goal_met !== 0 && l.goal_met !== 1 && l.goal_met !== true && l.goal_met !== false && posNum(l.goal_lbs) && l.total_lbs != null && isFinite(+l.total_lbs) && posNum(l.net_hours))
+        l.goal_met = +l.total_lbs >= +l.goal_lbs ? 1 : 0;
+    });
+    return j;
+  }
+  function recomputeLogSummary(logs) {
+    var s = { count: 0, total_lbs: 0, net_hours: 0, goal_lbs: 0, met: 0, not_met: 0, downtime_minutes: 0 }, rl = 0, rh = 0;
+    (logs || []).forEach(function (l) {
+      s.count++;
+      s.total_lbs += +l.total_lbs || 0; s.net_hours += +l.net_hours || 0; s.goal_lbs += +l.goal_lbs || 0; s.downtime_minutes += +l.downtime_minutes || 0;
+      if (l.goal_met === 1 || l.goal_met === true) s.met++; else if (l.goal_met === 0 || l.goal_met === false) s.not_met++;
+      if (l.total_lbs != null && +l.net_hours > 0) { rl += +l.total_lbs; rh += +l.net_hours; }
+    });
+    s.avg_lbhr = rh > 0 ? Math.round(rl * 10 / rh) / 10 : null;
+    return s;
+  }
+
+  var PACK_ABBREV_HELP = "Packaging is shown in short form: bands 0B-4B, 4B+BELLY, FURN; band type NYL, STL, NONE; coil FULL, 1/2, 1/3; add-ons CB, SLV, NWB. Example: 3B · STL · 1/2 · CB, NWB. Older long and short text is shown the same way so matching packaging groups together. Custom Other text is left as typed.";
+  var PACK_OLD_MENU = {
+    "furnace work": "FURN",
+    "full coil, 4 steel bands": "4B · STL · FULL",
+    "full coil, nylon": "NYL · FULL",
+    "1/2 cut, nylon": "NYL · 1/2",
+    "1/2 cut, 4 steel bands": "4B · STL · 1/2",
+    "cut in thirds, 4 steel bands": "4B · STL · 1/3",
+    "no banding": "0B"
+  };
+  function packNorm(s) { return String(s == null ? "" : s).trim().replace(/\s+/g, " "); }
+  function packKey(s) { return packNorm(s).toLowerCase(); }
+  function packJoin(parts, adds) {
+    var out = parts.filter(Boolean);
+    if (adds && adds.length) out.push(adds.join(", "));
+    return out.join(" · ");
+  }
+  function packFromPkg(v) {
+    if (!v || typeof v !== "object") return "";
+    var bands = String(v.bands == null ? "" : v.bands), type = String(v.type == null ? "" : v.type), coil = String(v.coil == null ? "" : v.coil);
+    var add = Array.isArray(v.add) ? v.add : [];
+    var b = bands === "furnace" ? "FURN" : bands === "belly" ? "4B+BELLY" : /^[0-4]$/.test(bands) ? bands + "B" : "";
+    var t = type === "Nylon" ? "NYL" : type === "Steel" ? "STL" : type === "None" ? "NONE" : "";
+    var c = coil === "full" ? "FULL" : coil === "half" ? "1/2" : coil === "third" ? "1/3" : "";
+    var adds = [];
+    if (add.indexOf("Cardboard") >= 0) adds.push("CB");
+    if (add.indexOf("Sleeves") >= 0) adds.push("SLV");
+    if (add.indexOf("Nylon + wire buckle") >= 0) adds.push("NWB");
+    return packJoin([b, t, c], adds);
+  }
+  function packToken(tok) {
+    var t = packKey(tok).replace(/\s*·\s*/g, "");
+    if (!t) return null;
+    if (t === "furn" || t === "furnace" || t === "furnace work") return { k: "b", v: "FURN" };
+    if (t === "4b+belly" || t === "4+belly" || t === "4 bands plus a belly" || t === "4 plus a belly") return { k: "b", v: "4B+BELLY" };
+    var bm = /^([0-4])\s*b(?:ands?)?$/.exec(t) || /^([0-4]) bands?$/.exec(t) || /^([0-4]) band$/.exec(t);
+    if (bm) return { k: "b", v: bm[1] + "B" };
+    if (t === "nyl" || t === "nylon") return { k: "t", v: "NYL" };
+    if (t === "stl" || t === "steel") return { k: "t", v: "STL" };
+    if (t === "none") return { k: "t", v: "NONE" };
+    if (t === "full" || t === "full coil") return { k: "c", v: "FULL" };
+    if (t === "1/2" || t === "1/2 cut" || t === "cut in 1/2" || t === "half") return { k: "c", v: "1/2" };
+    if (t === "1/3" || t === "1/3 cut" || t === "cut in 1/3" || t === "third" || t === "thirds") return { k: "c", v: "1/3" };
+    if (t === "cb" || t === "cardboard") return { k: "a", v: "CB" };
+    if (t === "slv" || t === "sleeves") return { k: "a", v: "SLV" };
+    if (t === "nwb" || t === "nylon+wire buckle" || t === "nylon + wire buckle") return { k: "a", v: "NWB" };
+    return null;
+  }
+  function packAbbrevText(text) {
+    var raw = packNorm(text);
+    if (!raw) return "";
+    var key = packKey(raw);
+    if (PACK_OLD_MENU[key]) return PACK_OLD_MENU[key];
+    var bits = raw.split(/\s*·\s*|\s*,\s*/).filter(Boolean), got = { b: "", t: "", c: "", a: [] }, i, tok;
+    if (!bits.length) return raw;
+    for (i = 0; i < bits.length; i++) {
+      tok = packToken(bits[i]);
+      if (!tok) return raw;
+      if (tok.k === "a") { if (got.a.indexOf(tok.v) < 0) got.a.push(tok.v); }
+      else if (got[tok.k]) return raw;
+      else got[tok.k] = tok.v;
+    }
+    return packJoin([got.b, got.t, got.c], got.a) || raw;
+  }
+  function packAbbrevStored(packaging, other) {
+    var p = packNorm(packaging), o = packNorm(other);
+    if (p === "Other" || /^other:/i.test(p)) {
+      var typed = o || p.replace(/^other:\s*/i, "");
+      return packAbbrevText(typed);
+    }
+    if (!p && o) return packAbbrevText(o);
+    return packAbbrevText(p);
+  }
+  function packAbbrevDetail(d) {
+    if (!d) return "";
+    var fromPkg = packFromPkg(d.pkg);
+    if (fromPkg) return fromPkg;
+    if (d.pack === "Other") return packAbbrevText(d.packOther || "");
+    if (d.pack) return packAbbrevText(d.pack);
+    return "";
+  }
+
   window.Fields = { grade: gradeNorm, hmSplit: hmSplit, hmJoin: hmJoin, enhance: enhance, scan: scan, sizeAmbig: sizeAmbig, sizeChoices: sizeChoices, sizePick: sizePick, sizeNeedsPick: sizeNeedsPick,
-    COIL_LBS: COIL_LBS, compound: compound, compoundKnown: compoundKnown, COMPOUNDS: COMPOUNDS, niceDate: niceDate };
+    COIL_LBS: COIL_LBS, compound: compound, compoundKnown: compoundKnown, COMPOUNDS: COMPOUNDS, niceDate: niceDate,
+    DRAW_NEED_RATES: DRAW_NEED_RATES, DRAW_NEED_FALLBACK: DRAW_NEED_FALLBACK, OLD_GENERIC_RATE: OLD_GENERIC_RATE,
+    drawNum: drawNum, needRateForDraw: needRateForDraw, needRateForDraws: needRateForDraws,
+    fillGoalFallbacks: fillGoalFallbacks, recomputeLogSummary: recomputeLogSummary,
+    PACK_ABBREV_HELP: PACK_ABBREV_HELP, packFromPkg: packFromPkg, packAbbrevText: packAbbrevText,
+    packAbbrevStored: packAbbrevStored, packAbbrevDetail: packAbbrevDetail };
 })();

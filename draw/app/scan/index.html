@@ -181,6 +181,7 @@ html.fit .sheet{max-height:calc(var(--fvh) * 85)}
 (function () {
   "use strict";
   var KEY = "drawRateV5", BACKUP = "drawRateV5_beforeScan", INBOX = "drawRateInboxV1", SCHEMA = "draw-rate/v5", MAX_MACHINES = 6, DEFAULT_RATE = 2800;
+  function defaultNeedRate(name) { return window.Fields && Fields.needRateForDraw ? Fields.needRateForDraw(name) : DEFAULT_RATE; }
   var $ = function (id) { return document.getElementById(id); }, app = $("app");
   function esc(s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(function () { t.style.display = "none"; }, 2200); }
@@ -292,10 +293,10 @@ html.fit .sheet{max-height:calc(var(--fvh) * 85)}
     order.forEach(function (n) {
       var m = find(n), isNew = !m;
       if (!m && replace && cur) { var old = null; cur.machines.forEach(function (x) { if (sameMachine(x.name, n)) old = x; }); if (old) { m = { id: old.id, slot: 0, name: old.name, needRate: old.needRate, timerStartedAt: null, timerAccumMs: 0 }; machines.push(m); } }
-      if (!m) { if (machines.length >= MAX_MACHINES) { skipped.push(n); return; } m = { id: uid("m"), slot: 0, name: n, needRate: DEFAULT_RATE, timerStartedAt: null, timerAccumMs: 0 }; machines.push(m); }
+      if (!m) { if (machines.length >= MAX_MACHINES) { skipped.push(n); return; } m = { id: uid("m"), slot: 0, name: n, needRate: defaultNeedRate(n), timerStartedAt: null, timerAccumMs: 0 }; machines.push(m); }
       if (goals[n] && (replace || isNew)) m.needRate = goals[n];   // ADD keeps the tracker's need rates for machines it already has
     });
-    if (!machines.length) machines.push(cur && cur.machines[0] ? { id: cur.machines[0].id, slot: 1, name: cur.machines[0].name, needRate: cur.machines[0].needRate, timerStartedAt: null, timerAccumMs: 0 } : { id: uid("m"), slot: 1, name: "Machine 1", needRate: DEFAULT_RATE, timerStartedAt: null, timerAccumMs: 0 });
+    if (!machines.length) machines.push(cur && cur.machines[0] ? { id: cur.machines[0].id, slot: 1, name: cur.machines[0].name, needRate: cur.machines[0].needRate, timerStartedAt: null, timerAccumMs: 0 } : { id: uid("m"), slot: 1, name: "Draw 1", needRate: defaultNeedRate(1), timerStartedAt: null, timerAccumMs: 0 });
     machines.forEach(function (m, i) { m.slot = i + 1; });
     var defaultMachine = order.length ? find(order[0]) || machines[0] : machines[0];
 
