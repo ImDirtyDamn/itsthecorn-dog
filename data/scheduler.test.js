@@ -75,5 +75,49 @@ eq("entered card total pounds left", rem2.leftLbs, 2400);
 
 eq("actual hours on card 336000", S.actualHoursOnCard(parts, "336000"), 15);
 
+var sim = S.search(parts, { start: ".750", finish: ".600", similar: true, sizeTol: 0.005, redTol: 5 });
+ok("show similar still matches nearby sizes", sim.n >= 2);
+
+var B = {
+  logs: [
+    { id: "L1", shift_date: "2026-12-01", draws: "1", net_hours: 10, total_lbs: 2000, operator: "Ann", downtime_minutes: 60, day_notes: "Die warmed up slow." },
+    { id: "L2", shift_date: "2026-12-02", draws: "2", net_hours: 8, total_lbs: 1600, operator: "Ben", downtime_minutes: 0 },
+    { id: "L3", shift_date: "2026-12-03", draws: "1", net_hours: 5, total_lbs: 1000, operator: "Ann", downtime_minutes: 30 },
+    { id: "L4", shift_date: "2026-12-04", draws: "3", net_hours: 4, total_lbs: 800, operator: "Cam", downtime_minutes: 0 },
+    { id: "L5", shift_date: "2026-12-05", draws: "3", net_hours: 6, total_lbs: 900, operator: "Cam", downtime_minutes: 15 }
+  ],
+  coils: [
+    { log_id: "L1", draw: 1, weight: 2000, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", work_order: "336000", coils_in: 4, packaging: "Full coil, 4 steel bands", customer_code: "ab", tags: "Grease", note: "Watch the payoff." },
+    { log_id: "L2", draw: 2, weight: 1600, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", work_order: "336001", coils_in: 4, packaging: "1/2 cut, nylon", customer_code: "CD" },
+    { log_id: "L3", draw: 1, weight: 1000, finish: ".500", start_size: ".600", grade: "10B21", shape: "round", work_order: "336000", coils_in: 2, packaging: "Full coil, 4 steel bands", customer_code: "AB", tags: "Second pass", note: "Second pass ran clean." },
+    { log_id: "L4", draw: 3, weight: 800, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", work_order: "", coils_in: 2, packaging: "No banding", customer_code: "EF" },
+    { log_id: "L5", draw: 3, weight: 900, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", coils_in: 2 }
+  ],
+  downtime: [
+    { log_id: "L1", draw: 1, minutes: 60, reason: "Wire break", machine: "Draw 1" }
+  ]
+};
+var partsB = S.buildSchedParts(B);
+eq("grouped fixture parts", partsB.length, 5);
+eq("L1 customer code", partsB.filter(function (p) { return p.log_id === "L1"; })[0].cust, "AB");
+ok("L1 packaging stored", !!partsB.filter(function (p) { return p.log_id === "L1"; })[0].pack);
+var cardB = S.search(partsB, { card: "336000" });
+eq("card 336000 is one grouped entry", cardB.cards.length, 1);
+eq("card 336000 combined lbs", cardB.cards[0].lbs, 3000);
+eq("card 336000 combined hours", cardB.cards[0].hours, 15);
+eq("card 336000 combined coils", cardB.cards[0].coils, 6);
+eq("card 336000 combined lb/hr", cardB.cards[0].lbhr, 200);
+eq("card 336000 date start", cardB.cards[0].dateFrom, "2026-12-01");
+eq("card 336000 date end", cardB.cards[0].dateTo, "2026-12-03");
+ok("card 336000 lists both logs", cardB.cards[0].logs.length === 2);
+ok("card 336000 keeps coil notes", cardB.cards[0].notes.indexOf("Watch the payoff.") >= 0);
+ok("card 336000 keeps downtime", cardB.cards[0].downs.length >= 1);
+var allB = S.search(partsB, {});
+eq("all matching runs in grouped fixture", allB.n, 5);
+eq("grouped entries: two cards and two no-card rows", allB.cards.length, 4);
+eq("no-card rows stay separate", allB.cards.filter(function (c) { return !c.card; }).length, 2);
+ok("no-card label", allB.cards.filter(function (c) { return !c.card; }).every(function (c) { return c.label === "No card #"; }));
+eq("overall average stays totals over totals", allB.lbhr, allB.lbs / allB.hours);
+
 if (failed) { console.error(failed + " failed"); process.exit(1); }
 console.log("all passed");

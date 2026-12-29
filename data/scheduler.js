@@ -69,6 +69,27 @@
   }
   function fmtSize(n) { if (n == null) return ""; var t = n.toFixed(3); return (t.charAt(0) === "0" ? t.slice(1) : t) + '"'; }
   function machineName(d) { return d && /^[1-9]$/.test(String(d)) ? "Draw " + d : "No Draw"; }
+  function packOf(c) {
+    if (root.Fields && Fields.packAbbrevStored) return Fields.packAbbrevStored(c.packaging, c.packaging_other) || "";
+    var p = String(c.packaging || "").trim().replace(/\s+/g, " "), o = String(c.packaging_other || "").trim().replace(/\s+/g, " ");
+    return p === "Other" && o ? o : p;
+  }
+  function custOf(c) { return String(c.customer_code || "").trim().replace(/\s+/g, "").toUpperCase(); }
+  function uniq(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function (x) {
+      var t = String(x == null ? "" : x).trim();
+      if (!t || seen[t]) return;
+      seen[t] = 1; out.push(t);
+    });
+    return out;
+  }
+  function downRows(rows) {
+    return (rows || []).map(function (d) {
+      return { log_id: d.log_id, draw: d.draw !== null && d.draw !== undefined && d.draw !== "" ? String(d.draw) : "",
+        minutes: num(d.minutes) || 0, reason: String(d.reason || "").trim(), machine: String(d.machine || "").trim() };
+    }).filter(function (d) { return d.minutes > 0 || d.reason; });
+  }
   function jobKey(r) { return [gk(r.grade), sizeIn(r.start) || r.start || "", sizeIn(r.finish) || r.finish || "", r.shape || ""].join("|"); }
   function logDownMin(l, downs) {
     var rows = downs[l.id] || [], sum = rows.reduce(function (a, d) { return a + (num(d.minutes) || 0); }, 0);
@@ -88,12 +109,14 @@
           finish: String(c.finish || "").trim(), start: String(c.start_size || "").trim(), startIn: num(c.start_in), finishIn: num(c.finish_in),
           reduction: num(c.reduction), shape: String(c.shape || "").trim(), w: Math.max(num(c.weight) || 0, 0),
           coils: eng.coilCount(c), tags: eng.tagList(c.tags), d: roundFinish(c),
-          card: String(c.work_order || "").trim() };
-      }) : [{ draw: "", grade: "", finish: "", start: "", startIn: null, finishIn: null, reduction: null, shape: "", w: 0, coils: 0, tags: [], d: null, card: "" }];
+          card: String(c.work_order || "").trim(), pack: packOf(c), cust: custOf(c), note: String(c.note || "").trim() };
+      }) : [{ draw: "", grade: "", finish: "", start: "", startIn: null, finishIn: null, reduction: null, shape: "", w: 0, coils: 0, tags: [], d: null, card: "", pack: "", cust: "", note: "" }];
       var wsum = raw.reduce(function (a, r) { return a + r.w; }, 0);
       var total = num(l.total_lbs); if (total === null && wsum > 0) total = wsum;
       var hours = num(l.net_hours); if (hours !== null && hours <= 0) hours = null;
       var downMin = logDownMin(l, downs);
+      var downsOnLog = downRows((downs[l.id] || []).map(function (d) { return Object.assign({ log_id: l.id }, d); }));
+      var dayNotes = String(l.day_notes || "").trim();
       raw.forEach(function (r) {
         r.lbs = total === null ? 0 : (wsum > 0 ? total * r.w / wsum : total / raw.length);
         r.feet = r.d ? feetOf(r.lbs, r.d) : null;
@@ -113,7 +136,7 @@
             log_id: l.id, date: l.shift_date, op: crewName(l.operator), opKey: opKey(l.operator),
             draw: d, grade: gradeOf(r.grade), finish: r.finish, start: r.start, startIn: r.startIn, finishIn: r.finishIn,
             reduction: r.reduction, shape: r.shape, tags: r.tags, mixed: mixed, footageSplit: useFeet,
-            card: r.card,
+            card: r.card, pack: r.pack, cust: r.cust, note: r.note, dayNotes: dayNotes, downs: downsOnLog,
             lbs: total === null ? null : r.lbs / k, coils: r.coils / k, hours: hours === null ? null : hours * r.share / k,
             feet: r.feet === null ? null : r.feet / k, dtMin: downMin * r.share / k,
             rated: total !== null && hours !== null, logHours: hours
@@ -207,11 +230,16 @@
         if (p.feet === null || p.feet === undefined) hasFeet = false; else feet += p.feet;
         if (p.rated) { ratedLbs += p.lbs || 0; ratedHrs += p.hours || 0; if (p.feet) ratedFeet += p.feet; }
       });
-      var p0 = ps[0];
+      var p0 = ps[0], notes = [];
+      ps.forEach(function (p) {
+        if (p.note && notes.indexOf(p.note) < 0) notes.push(p.note);
+        if (p.dayNotes && notes.indexOf(p.dayNotes) < 0) notes.push(p.dayNotes);
+      });
       return {
         key: k, log_id: p0.log_id, date: p0.date, op: p0.op, draw: p0.draw, machine: machineName(p0.draw),
         grade: p0.grade, start: partSize(p0, "start"), finish: partSize(p0, "finish"), reduction: reductionOf(p0),
-        tags: p0.tags || [], card: p0.card, lbs: lbs, coils: coils, hours: hours, feet: hasFeet ? feet : null, mixed: mixed,
+        tags: p0.tags || [], card: p0.card, pack: p0.pack || "", cust: p0.cust || "", notes: notes, downs: p0.downs || [],
+        lbs: lbs, coils: coils, hours: hours, feet: hasFeet ? feet : null, mixed: mixed,
         dtMin: dtMin, lbhr: ratedHrs > 0 ? ratedLbs / ratedHrs : null, fthr: ratedHrs > 0 && ratedFeet > 0 ? ratedFeet / ratedHrs : null,
         logHours: p0.logHours, ids: Object.keys(ids)
       };
@@ -243,6 +271,50 @@
       slow: slow, fast: fast, slowF: slowF, fastF: fastF, runs: runs
     };
   }
+  function groupCards(runs) {
+    var m = {}, order = [];
+    (runs || []).forEach(function (r, i) {
+      var k = cardKey(r.card);
+      if (!k) k = "nocard:" + (r.key || i);
+      if (!m[k]) { m[k] = []; order.push(k); }
+      m[k].push(r);
+    });
+    return order.map(function (k) {
+      var rs = m[k], sum = summarize(rs), dates = uniq(rs.map(function (r) { return r.date; })).sort();
+      var notes = [], downs = [], seenDown = {};
+      rs.forEach(function (r) {
+        (r.notes || []).forEach(function (n) { if (n && notes.indexOf(n) < 0) notes.push(n); });
+        (r.downs || []).forEach(function (d) {
+          var id = [d.log_id || r.log_id, d.draw, d.minutes, d.reason, d.machine].join("|");
+          if (seenDown[id]) return;
+          seenDown[id] = 1; downs.push(d);
+        });
+      });
+      var card = String(rs[0].card || "").trim();
+      return {
+        key: k, card: card, label: card || "No card #",
+        lbs: sum.lbs, coils: sum.coils, hours: sum.hours, feet: sum.feet, dtMin: sum.dtMin,
+        lbhr: sum.lbhr, fthr: sum.fthr, mixed: rs.some(function (r) { return r.mixed; }),
+        dateFrom: dates[0] || "", dateTo: dates[dates.length - 1] || "",
+        ops: uniq(rs.map(function (r) { return r.op; })),
+        machines: uniq(rs.map(function (r) { return r.machine; })),
+        starts: uniq(rs.map(function (r) { return r.start != null ? fmtSize(r.start) : ""; })),
+        finishes: uniq(rs.map(function (r) { return r.finish != null ? fmtSize(r.finish) : ""; })),
+        reductions: uniq(rs.map(function (r) { return r.reduction != null ? String(r.reduction) : ""; })),
+        grades: uniq(rs.map(function (r) { return r.grade; })),
+        tags: uniq([].concat.apply([], rs.map(function (r) { return r.tags || []; }))),
+        packs: uniq(rs.map(function (r) { return r.pack; })),
+        custs: uniq(rs.map(function (r) { return r.cust; })),
+        notes: notes, downs: downs,
+        logs: rs.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : a.machine < b.machine ? -1 : 1; })
+      };
+    }).sort(function (a, b) {
+      if (a.dateTo !== b.dateTo) return a.dateTo < b.dateTo ? 1 : -1;
+      if (!a.card && b.card) return 1;
+      if (a.card && !b.card) return -1;
+      return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+    });
+  }
   function typicalDayHours(runs) {
     var seen = {}, sum = 0, n = 0;
     runs.forEach(function (r) {
@@ -257,7 +329,7 @@
     if (err) return { ok: false, error: err, q: q };
     var matched = allParts.filter(function (p) { return partMatch(p, q); });
     var runs = groupRuns(matched), sum = summarize(runs);
-    sum.ok = true; sum.q = q; sum.dayHours = typicalDayHours(runs);
+    sum.ok = true; sum.q = q; sum.dayHours = typicalDayHours(runs); sum.cards = groupCards(runs);
     if (q.twoPass) {
       var q2 = parseQuery({
         grade: q.grade, conds: q.conds, start: q.finish, finish: q.finish2, red: "",
@@ -265,7 +337,7 @@
       });
       var matched2 = allParts.filter(function (p) { return partMatch(p, q2); });
       var runs2 = groupRuns(matched2), sum2 = summarize(runs2);
-      sum2.ok = true; sum2.q = q2; sum2.dayHours = typicalDayHours(runs2);
+      sum2.ok = true; sum2.q = q2; sum2.dayHours = typicalDayHours(runs2); sum2.cards = groupCards(runs2);
       sum.pass2 = sum2;
       var hoursAll = (sum.hours || 0) + (sum2.hours || 0), dtAll = (sum.dtMin || 0) + (sum2.dtMin || 0);
       sum.downPct = hoursAll > 0 ? Math.round((dtAll / 60) / hoursAll * 1000) / 10 : 0;
@@ -419,7 +491,8 @@
   var engine = { CONDS: CONDS, SIZE_TOL: SIZE_TOL, RED_TOL: RED_TOL, DAY_FALLBACK: DAY_FALLBACK, LB_PER_FT: LB_PER_FT, EST_KEY: EST_KEY,
     sizeIn: sizeIn, feetOf: feetOf, cardKey: cardKey, buildSchedParts: buildSchedParts, parseQuery: parseQuery, queryError: queryError,
     search: search, planTime: planTime, planJob: planJob, typicalDayHours: typicalDayHours, reductionOf: reductionOf,
-    cardProgress: cardProgress, remainingOf: remainingOf, actualHoursOnCard: actualHoursOnCard, queryText: queryText };
+    cardProgress: cardProgress, remainingOf: remainingOf, actualHoursOnCard: actualHoursOnCard, queryText: queryText,
+    groupCards: groupCards };
   if (typeof module !== "undefined" && module.exports) { module.exports = engine; }
 
   var CSS = ".sch-sub{color:var(--fg-dim);font-size:.9rem;line-height:1.4;margin:8px 0 12px}" +
@@ -431,8 +504,16 @@
     ".sch-pass2{display:flex;align-items:center;gap:8px;min-height:48px;margin:0 0 .9rem;color:var(--white)}" +
     "#sch-pass2{display:block;min-height:0}#sch-pass2[hidden],.sch-cardtot[hidden]{display:none}" +
     ".sch-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}" +
+    ".sch-more{margin:8px 0 12px}" +
+    ".sch-job{border:1px solid var(--fg-faint);background:var(--panel);margin:8px 0;padding:0}" +
+    ".sch-job>summary{list-style:none;cursor:pointer;padding:12px;min-height:72px}" +
+    ".sch-job>summary::-webkit-details-marker{display:none}" +
+    ".sch-job[open]>summary{border-bottom:1px solid var(--fg-faint)}" +
+    ".sch-job .sch-morebit{padding:0 12px 12px}" +
+    ".sch-meta{color:var(--fg-dim);font-size:13px;line-height:1.4;margin:6px 0 0;overflow-wrap:anywhere}" +
+    ".sch-log{border-top:1px solid var(--fg-faint);padding:8px 0;margin-top:8px}" +
     ".sch-print{display:none}" +
-    "@media (max-width:599px){.sch-tol,.sch-actions{grid-template-columns:minmax(0,1fr)}}" +
+    "@media (max-width:599px){.sch-tol,.sch-actions{grid-template-columns:minmax(0,1fr)}.lc3.four{grid-template-columns:repeat(2,minmax(0,1fr))}}" +
     "@media print{" +
     "body:has(#sch-print) header,body:has(#sch-print) #tabs,body:has(#sch-print) #moremenu,body:has(#sch-print) .sch-screen{display:none!important}" +
     "body:has(#sch-print){background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;max-width:none;padding:0}" +
@@ -469,7 +550,7 @@
     return {
       grade: $("sch-grade").value, conds: conds, start: $("sch-start").value, finish: $("sch-finish").value, red: $("sch-red").value,
       sizeTol: $("sch-stol").value, redTol: $("sch-rtol").value, similar: !!similar,
-      draw: $("sch-draw").value, op: $("sch-op").value, card: $("sch-card").value,
+      draw: $("sch-draw") ? $("sch-draw").value : "", op: $("sch-op") ? $("sch-op").value : "", card: $("sch-card") ? $("sch-card").value : "",
       twoPass: two, finish2: two ? $("sch-finish2").value : ""
     };
   }
@@ -496,20 +577,21 @@
     var drawOpts = [["", "Any Draw"]].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (d) { return [String(d), "Draw " + d]; }));
     var opOpts = [["", "Any operator"]].concat(ops.map(function (n) { return [n, n]; }));
     host.innerHTML = '<div class="sch-screen"><h3 class="vw-title" style="margin-top:16px">SCHEDULER LOOKUP</h3>' +
-      '<p class="sch-sub">Look up how matching jobs actually ran. Every search box is optional. Area reduction is worked out from start and finish when both are filled. Mixed-job logs split run hours by footage when every coil row has a round finish size. Results are recorded history; the calculator below uses those same runs.</p>' +
-      fld("Card #", "sch-card", "", 'placeholder="336000"') +
-      '<div class="row2">' + fld("Grade", "sch-grade", "", 'placeholder="10B21" autocapitalize="characters" style="text-transform:uppercase"') +
-      fld("Area reduction %", "sch-red", "", 'inputmode="decimal" placeholder="36"') + "</div>" +
+      '<p class="sch-sub">Look up how matching jobs actually ran. Start and finish size, grade, area reduction, and run conditions are the main search. Card #, machine, and operator sit under More filters. Every search box is optional. Area reduction is worked out from start and finish when both are filled. Mixed-job logs split run hours by footage when every coil row has a round finish size. Results are recorded history; the calculator below uses those same runs.</p>' +
       '<div class="row2">' + fld("Start size (in)", "sch-start", "", 'inputmode="decimal" placeholder=".750"') +
       fld("Finish size (in)", "sch-finish", "", 'inputmode="decimal" placeholder=".600"') + "</div>" +
+      '<div class="row2">' + fld("Grade", "sch-grade", "", 'placeholder="10B21" autocapitalize="characters" style="text-transform:uppercase"') +
+      fld("Area reduction %", "sch-red", "", 'inputmode="decimal" placeholder="36"') + "</div>" +
       '<p class="snote" id="sch-ra"></p>' +
-      '<div class="row2">' + sel("Draw", "sch-draw", drawOpts, "") + sel("Operator", "sch-op", opOpts, "") + "</div>" +
-      '<label class="sch-pass2"><input type="checkbox" id="sch-twopass"> Second pass</label>' +
-      '<div class="sch-pass2" id="sch-pass2" hidden>' + fld("Second-pass finish size (in)", "sch-finish2", "", 'inputmode="decimal" placeholder=".500"') + "</div>" +
       '<div class="field"><span class="lbl">Run condition</span><div class="fchips" id="sch-conds">' +
       CONDS.map(function (t) { return '<button type="button" data-cond="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div></div>" +
+      '<label class="sch-pass2"><input type="checkbox" id="sch-twopass"> Second pass</label>' +
+      '<div class="sch-pass2" id="sch-pass2" hidden>' + fld("Second-pass finish size (in)", "sch-finish2", "", 'inputmode="decimal" placeholder=".500"') + "</div>" +
       '<div class="sch-tol">' + stepBox("Size tolerance (in)", "sch-stol", SIZE_TOL.toFixed(3)) +
       stepBox("Area reduction tolerance (points)", "sch-rtol", String(RED_TOL)) + "</div>" +
+      '<details class="filters sch-more" id="sch-more"><summary>MORE FILTERS <span>card #, machine, operator</span></summary>' +
+      fld("Card #", "sch-card", "", 'placeholder="336000"') +
+      '<div class="row2">' + sel("Draw", "sch-draw", drawOpts, "") + sel("Operator", "sch-op", opOpts, "") + "</div></details>" +
       '<button type="button" class="big solid" id="sch-go">SEARCH</button>' +
       '<button type="button" class="big" id="sch-sim" style="margin-top:8px">SHOW SIMILAR</button>' +
       '<div class="msg" id="sch-st" hidden role="status"></div><div id="sch-res"></div>' +
@@ -532,14 +614,73 @@
     });
     paintSaved();
   }
-  function runCard(r) {
-    var spec = [r.finish != null ? fmtSize(r.finish) : "", r.grade || "", r.start != null ? "from " + fmtSize(r.start) : "", r.reduction != null ? r.reduction + "% RA" : "", (r.tags || []).join(" + "), r.card ? "card " + r.card : ""].filter(Boolean).join(" \u00b7 ");
-    return '<div class="logcard" data-logs="' + esc(r.log_id) + '"><div class="lc1"><b>' + esc(C.day(r.date, true)) +
-      '</b><span>' + esc(r.machine) + "</span></div><div class=\"lc2\"><span class=\"tag\">" + esc(r.op) + "</span>" +
-      (r.mixed ? '<span class="sch-mixed">MIXED</span>' : "") + "</div>" +
-      '<div class="lc3 four"><div><i>LBS</i><b>' + n0(r.lbs) + "</b></div><div><i>RUN HOURS</i><b>" + (r.hours > 0 ? n1(r.hours) : "\u2013") +
-      "</b></div><div><i>LB/HR</i><b>" + (r.lbhr !== null ? n0(r.lbhr) : "\u2013") + "</b></div><div><i>FT/HR</i><b>" + (r.fthr !== null ? n0(r.fthr) : "\u2013") +
-      "</b></div></div>" + (spec ? '<p class="snote">' + esc(spec) + "</p>" : "") + "</div>";
+  function packHtml(v) { return root.Fields && Fields.packView ? Fields.packView(v) : esc(v); }
+  function packListHtml(list) { return (list || []).map(packHtml).filter(Boolean).join(", "); }
+  function dateSpan(c) {
+    if (!c.dateFrom) return "";
+    if (!c.dateTo || c.dateFrom === c.dateTo) return C.day(c.dateFrom, true);
+    return C.day(c.dateFrom, true) + " \u2013 " + C.day(c.dateTo, true);
+  }
+  function joinOrDash(list) { return list && list.length ? list.join(", ") : "\u2013"; }
+  function jobCard(c) {
+    var ids = uniq((c.logs || []).map(function (r) { return r.log_id; })).join(",");
+    var spec = [
+      c.starts.length ? "from " + c.starts.join(", ") : "",
+      c.finishes.length ? "to " + c.finishes.join(", ") : "",
+      c.reductions.length ? c.reductions.join(", ") + "% RA" : "",
+      c.grades.join(", "),
+      c.tags.join(" + ")
+    ].filter(Boolean).join(" \u00b7 ");
+    var pack = packListHtml(c.packs), cust = c.custs.length ? c.custs.join(", ") : "";
+    var h = '<details class="sch-job" data-logs="' + esc(ids) + '"><summary>' +
+      '<div class="lc1"><b>' + esc(c.card ? "Card " + c.card : "No card #") + "</b><span>" + esc(dateSpan(c)) + "</span></div>" +
+      '<div class="lc3 four"><div><i>LB/HR</i><b>' + (c.lbhr !== null ? n0(c.lbhr) : "\u2013") +
+      "</b></div><div><i>FT/HR</i><b>" + (c.fthr !== null ? n0(c.fthr) : "\u2013") +
+      "</b></div><div><i>RUN HOURS</i><b>" + (c.hours > 0 ? n1(c.hours) : "\u2013") +
+      "</b></div><div><i>LBS</i><b>" + n0(c.lbs) + "</b></div></div>" +
+      '<p class="sch-meta">' + n1(c.coils) + " coils \u00b7 " + esc(joinOrDash(c.ops)) + " \u00b7 " + esc(joinOrDash(c.machines)) +
+      (c.mixed ? ' <span class="sch-mixed">MIXED</span>' : "") + "</p>" +
+      (spec ? '<p class="sch-meta">' + esc(spec) + "</p>" : "") +
+      '<p class="sch-meta">' + (pack ? pack + " \u00b7 " : "") + (cust ? "customer " + esc(cust) : "customer \u2013") + "</p>" +
+      "</summary><div class=\"sch-morebit\">";
+    h += '<p class="snote">Card # ' + esc(c.label) + " \u00b7 " + n0(c.lbs) + " lbs \u00b7 " + n1(c.coils) + " coils \u00b7 " +
+      (c.hours > 0 ? n1(c.hours) : "\u2013") + " run hours \u00b7 " + (c.lbhr !== null ? n0(c.lbhr) : "\u2013") + " lb/hr \u00b7 " +
+      (c.fthr !== null ? n0(c.fthr) : "\u2013") + " ft/hr.</p>";
+    h += '<p class="snote">Date: ' + esc(dateSpan(c) || "\u2013") + " \u00b7 operator" + (c.ops.length === 1 ? "" : "s") + ": " + esc(joinOrDash(c.ops)) +
+      " \u00b7 machine" + (c.machines.length === 1 ? "" : "s") + ": " + esc(joinOrDash(c.machines)) + ".</p>";
+    h += '<p class="snote">Start ' + esc(joinOrDash(c.starts)) + " \u00b7 finish " + esc(joinOrDash(c.finishes)) +
+      " \u00b7 area reduction " + esc(c.reductions.length ? c.reductions.join(", ") + "%" : "\u2013") +
+      " \u00b7 grade " + esc(joinOrDash(c.grades)) +
+      " \u00b7 conditions " + esc(c.tags.length ? c.tags.join(" + ") : "\u2013") + ".</p>";
+    h += '<p class="snote">Packaging: ' + (pack || "\u2013") + " \u00b7 customer code: " + esc(cust || "\u2013") + ".</p>";
+    h += "<h3 class=\"ovh\">LOGS</h3>";
+    (c.logs || []).forEach(function (r) {
+      h += '<div class="sch-log"><div class="lc1"><b>' + esc(C.day(r.date, true)) + "</b><span>" + esc(r.machine) + "</span></div>" +
+        '<p class="sch-meta">' + esc(r.op || "\u2013") + (r.mixed ? ' <span class="sch-mixed">MIXED</span>' : "") + "</p>" +
+        '<div class="lc3 four"><div><i>LBS</i><b>' + n0(r.lbs) + "</b></div><div><i>RUN HOURS</i><b>" + (r.hours > 0 ? n1(r.hours) : "\u2013") +
+        "</b></div><div><i>LB/HR</i><b>" + (r.lbhr !== null ? n0(r.lbhr) : "\u2013") + "</b></div><div><i>FT/HR</i><b>" + (r.fthr !== null ? n0(r.fthr) : "\u2013") +
+        "</b></div></div>" +
+        '<p class="sch-meta">' + n1(r.coils) + " coils" +
+        (r.start != null ? " \u00b7 from " + esc(fmtSize(r.start)) : "") +
+        (r.finish != null ? " \u00b7 to " + esc(fmtSize(r.finish)) : "") +
+        (r.reduction != null ? " \u00b7 " + r.reduction + "% RA" : "") +
+        (r.grade ? " \u00b7 " + esc(r.grade) : "") +
+        ((r.tags || []).length ? " \u00b7 " + esc(r.tags.join(" + ")) : "") +
+        (r.pack ? " \u00b7 " + packHtml(r.pack) : "") +
+        (r.cust ? " \u00b7 " + esc(r.cust) : "") + "</p></div>";
+    });
+    if (c.dtMin > 0 || (c.downs && c.downs.length)) {
+      h += "<h3 class=\"ovh\">DOWNTIME</h3>";
+      if (c.downs && c.downs.length) {
+        h += '<ul class="list">' + c.downs.map(function (d) {
+          return "<li>" + esc((d.machine || (d.draw ? "Draw " + d.draw : "All machines")) + ": " + n0(d.minutes) + " min" + (d.reason ? " \u00b7 " + d.reason : "")) + "</li>";
+        }).join("") + "</ul>";
+      } else h += '<p class="snote">' + n0(c.dtMin) + " min recorded on these logs.</p>";
+    }
+    if (c.notes && c.notes.length) {
+      h += "<h3 class=\"ovh\">NOTES</h3>" + c.notes.map(function (n) { return '<div class="daynotes">' + esc(n) + "</div>"; }).join("");
+    }
+    return h + "</div></details>";
   }
   function summaryStats(sum, title) {
     return (title ? '<h3 class="ovh">' + esc(title) + "</h3>" : "") +
@@ -564,11 +705,11 @@
       box.innerHTML = h; wireCard(); paintPrint(); return;
     }
     h += summaryStats(sum, sum.pass2 ? "FIRST PASS" : "");
-    h += sum.runs.map(runCard).join("");
+    h += (sum.cards || []).map(jobCard).join("");
     if (sum.pass2) {
       h += summaryStats(sum.pass2, "SECOND PASS");
       if (!sum.pass2.n) h += '<p class="snote">No past runs match the second pass.</p>';
-      else h += sum.pass2.runs.map(runCard).join("");
+      else h += (sum.pass2.cards || []).map(jobCard).join("");
     }
     h += '<div class="sch-calc panel"><h3 style="margin-top:0">RUN TIME</h3>' +
       '<p class="snote">Based on the matching past runs shown. Net hours already exclude downtime. With a finish size and footage on these runs, hours = job feet \u00f7 average ft/hr. Otherwise hours = pounds \u00f7 average lb/hr. Downtime % is added on top of those net hours. Days = total hours \u00f7 run hours per day.</p>' +
@@ -656,7 +797,7 @@
   function saveEstimate() {
     if (!lastPlan) { status("bad", "Work out an estimate before saving it."); return; }
     var card = ($("sch-card") && $("sch-card").value.trim()) || (last && last.q.card) || "";
-    if (!card) { status("bad", "Enter a card number to save this estimate."); return; }
+    if (!card) { if ($("sch-more")) $("sch-more").open = true; status("bad", "Enter a card number to save this estimate."); return; }
     var list = loadEstimates();
     list.unshift({
       id: "est_" + Date.now().toString(36), card: card, saved: new Date().toISOString().slice(0, 10),
@@ -694,6 +835,13 @@
       (last.fthr !== null ? " · " + n0(last.fthr) + " ft/hr" : "") +
       " · " + n0(last.lbs) + " lbs · " + n1(last.hours) + " run hours" +
       (last.thin ? " · THIN" : "") + ".</p>";
+    (last.cards || []).forEach(function (c) {
+      h += "<p>" + esc(c.card ? "Card " + c.card : "No card #") +
+        (c.lbhr !== null ? " · " + n0(c.lbhr) + " lb/hr" : "") +
+        (c.fthr !== null ? " · " + n0(c.fthr) + " ft/hr" : "") +
+        " · " + n1(c.hours) + " hr · " + n0(c.lbs) + " lbs · " + n1(c.coils) + " coils" +
+        (dateSpan(c) ? " · " + esc(dateSpan(c)) : "") + ".</p>";
+    });
     if (last.pass2) h += "<p>Second pass: " + last.pass2.n + " past run" + (last.pass2.n === 1 ? "" : "s") +
       (last.pass2.lbhr !== null ? " · " + n0(last.pass2.lbhr) + " lb/hr" : "") +
       " · " + n1(last.pass2.hours) + " run hours.</p>";
@@ -728,6 +876,7 @@
     last = sum;
     status("", "");
     $("sch-st").hidden = true;
+    if ($("sch-more") && (raw.card || raw.draw || raw.op)) $("sch-more").open = true;
     renderResults(sum);
     paintSaved();
   }
