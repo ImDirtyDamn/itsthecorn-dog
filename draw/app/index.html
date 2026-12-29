@@ -636,7 +636,10 @@
   .dock-row.one .btn, .dock .dock-row.one .btn { width: 100%; min-height: 4rem; height: auto; font-size: 1.3rem; letter-spacing: 0.08em; }
   .dock-row.one .btn.has-prog { max-width: none; }
   .dock-row.one .btn .log-prog { font-size: 0.85rem; -webkit-line-clamp: 1; }
-  .dock-row.one .btn .log-w { display: block; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.02em; margin-top: 0.15rem; text-transform: none; }
+  .dock-row.one .btn .log-w, .dock-row.one .btn .log-ft { display: block; max-width: 100%; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.02em; margin-top: 0.15rem; text-transform: none; white-space: normal; overflow-wrap: anywhere; }
+  .s-ft, .d-ft { margin: 0.1rem 0 0; color: var(--fg); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; max-width: 100%; overflow-wrap: anywhere; }
+  .s-ft[hidden], .d-ft[hidden] { display: none; }
+  .d-ft { font-size: 0.9rem; }
   .dock-for-row:empty, .dock-for-row:has(.dock-for:empty) { display: none; }
   .v-simple .dock #dock-det, .v-simple .dock #card-new { display: none !important; }   /* simple: just LOG COIL + MORE OPTIONS */
   .wt-ask { position: fixed; inset: 0; z-index: 47; background: rgba(0, 0, 0, 0.72); display: flex; align-items: flex-end; justify-content: center; }
@@ -875,7 +878,7 @@
       <div class="s-down" id="s-down" role="status" hidden></div>
       <div class="s-race">
         <div class="s-n" id="s-coils-btn"><span class="lbl">Coils ran</span><b class="glow" id="s-coils">0</b></div>
-        <div class="s-n" id="s-ran-btn"><span class="lbl">Lbs ran</span><b class="glow" id="s-ran">0</b></div>
+        <div class="s-n" id="s-ran-btn"><span class="lbl">Lbs ran</span><b class="glow" id="s-ran">0</b><span class="s-ft" id="s-ft" hidden></span></div>
         <div class="s-n pc" id="s-pc-btn"><span class="lbl">Master Draw Block</span><b class="glow" id="s-pc">0</b></div>
       </div>
       <div class="bar s-bar" aria-hidden="true"><div class="fill" id="s-fill"></div><div class="mark" id="s-mark"></div></div>
@@ -909,6 +912,7 @@
       <div>
         <div class="lbl">Lbs ran</div>
         <div class="big glow" id="d-ran">0</div>
+        <div class="d-ft" id="d-ft" hidden></div>
       </div>
       <div>
         <div class="lbl">Master Draw Block</div>
@@ -1048,6 +1052,7 @@
 <script src="/data/lookup.js"></script>
 <script src="/data/fields.js"></script>
 <script src="paycheck.js"></script>
+<script src="footage.js"></script>
 <script>
 /* =====================================================================
    CALC MODULE - every number on the dashboard comes from Calc.compute().
@@ -2602,7 +2607,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var bar = $("over-bar"), o = overInfo(now);
     if (!o || o.ago < OVER_BANNER_MS) { if (!bar.hidden) bar.hidden = true; return; }
     setText($("over-title"), o.title);
-    setText($("over-sub"), "Ended " + fmtClockDay(o.end, now) + ". Coils logged now still go into that shift. Start the new one first; the old one is sent to the master log and kept under Past shifts.");
+    var ft = dayFootage();
+    setText($("over-sub"), "Ended " + fmtClockDay(o.end, now) + (ft != null ? ". Day footage " + Footage.fmtFt(ft) : "") + ". Coils logged now still go into that shift. Start the new one first; the old one is sent to the master log and kept under Past shifts.");
     setText($("over-new"), o.startLbl);
     if (bar.hidden) bar.hidden = false;
   }
@@ -2648,7 +2654,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var ph = $("d-phase"), phase = "", phCls = "phase";
     if (r.phase === "invalid") { phase = "SHIFT SETUP INCOMPLETE · tap EDIT SHIFT SETUP"; phCls = "phase amber"; }
     else if (r.phase === "before") { phase = "SHIFT STARTS " + fmtClockDay(r.start, now) + " · in " + fmtDur(r.start - now); phCls = "phase amber"; }
-    else if (r.phase === "after") { phase = "SHIFT OVER · final numbers"; phCls = "phase amber"; }
+    else if (r.phase === "after") { var endFt = dayFootage(); phase = "SHIFT OVER · final numbers" + (endFt != null ? " · " + Footage.fmtFt(endFt) : ""); phCls = "phase amber"; }
     else if (r.onBreakUntil) { phase = "ON BREAK until " + fmtClock(r.onBreakUntil) + " · Master Draw Block paused"; phCls = "phase amber"; }
     else phase = "ON SHIFT · " + fmtDur(r.workedSoFarMs) + " worked · " + fmtDur(r.workedLeftMs) + " left";
     setText(ph, phase); setCls(ph, phCls);
@@ -2657,6 +2663,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
 
     setText($("d-ran"), fmtInt(r.lbsRan));
     setText($("d-coils"), fmtCoils(coilsRanCount()));
+    paintFootage();
     var ranReady = !(r.paceCar == null || r.phase === "before" || r.phase === "invalid" || r.paceCar <= 0);
     var ranCls = ranReady ? " pace-" + paceColor(r.delta) : "";
     setCls($("d-ran"), "big glow" + ranCls);
@@ -2716,7 +2723,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       setText($("p-catch"), cu); setCls($("p-catch"), cuCls);
 
       if (r.phase === "before") note = "Projection starts once you have 10 minutes on the clock.";
-      else if (r.phase === "after") note = r.targetHit ? "Shift over. Target made." : "Shift over.";
+      else if (r.phase === "after") { var aft = dayFootage(); note = (r.targetHit ? "Shift over. Target made." : "Shift over.") + (aft != null ? " Day footage " + Footage.fmtFt(aft) + "." : ""); }
       else if (r.pace == null) note = "Projection starts after 10 minutes worked (" + fmtDur(r.paceWaitMs) + " to go).";
       else if (r.pace === 0) note = "No lbs logged yet. Log a coil to see a projection.";
       else if (r.onBreakUntil) note = "On break: the clock and Master Draw Block are paused.";
@@ -3716,7 +3723,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     } else if (sheetKind === "ran") {
       title = "COILS + LBS RAN · BY MACHINE";
       var n0 = coilsRanCount();
-      var b1 = el("div", "sh-big", coilsWord(n0) + " · " + fmtInt(r.lbsRan) + " lbs"); b1.id = "sh-ran-big"; body.appendChild(b1);
+      var ranFt = dayFootage();
+      var b1 = el("div", "sh-big", coilsWord(n0) + " · " + fmtInt(r.lbsRan) + " lbs" + (ranFt != null ? " · " + Footage.fmtFt(ranFt) : "")); b1.id = "sh-ran-big"; body.appendChild(b1);
       var dl = el("dl", "sh-rows"), n = 0;
       state.machines.forEach(function (m, i) {
         var list = coilsOf(m.id), mr = r.machines[i], lc = list.length ? list[list.length - 1] : null; n += list.length;
@@ -3897,18 +3905,36 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var b = $(id); if (!b) return;
       var wf = id === "dock-log" && m ? weightFor(m.id) : null;
       var wt = wf ? fmtLb(wf.w) + " lbs (" + (wf.split ? SPLITS[wf.split].txt + " of card avg" : "card avg") + ")" : id === "dock-log" ? "job card is blank" : "";
-      var key = (pr ? pr.t + (pr.over ? "!" : "") : "") + "|" + wt;
+      var ft = logBtnFeet(m, wf);
+      var key = (pr ? pr.t + (pr.over ? "!" : "") : "") + "|" + wt + "|" + ft;
       if (b._prog === key) return;
       b._prog = key; b.textContent = "LOG COIL";
       setCls(b, "btn solid" + (pr ? " has-prog" + (pr.done ? " prog-done" : "") + (pr.over ? " prog-over" : "") : ""));
       if (wt) b.appendChild(el("small", "log-w", wt));
+      if (ft) b.appendChild(el("small", "log-ft", ft));
       if (pr) b.appendChild(el("small", "log-prog", pr.t));
-      if (pr || wt) b.setAttribute("aria-label", "Log coil" + (wt ? ", " + wt : "") + (pr ? ". " + pr.t : ""));
+      if (pr || wt || ft) b.setAttribute("aria-label", "Log coil" + (wt ? ", " + wt : "") + (ft ? ", " + ft : "") + (pr ? ". " + pr.t : ""));
       else b.removeAttribute("aria-label");
     });
   }
   // the weight LOG COIL logs in one tap: the job card's average (card total ÷ coils, or the avg typed on the card).
   // null = the job card is blank: LOG COIL asks (enter this coil's weight, or fill out the job card)
+  // footage for the coil LOG COIL is about to log: card avg weight × this card's finish size. Shape / no size = "".
+  function logBtnFeet(m, wf) {
+    if (!m || !wf || !window.Footage) return "";
+    var d = (state.shift.details || {})[m.id];
+    if (!d || d.shape === "shape") return "";
+    var n = Footage.feet(wf.w, sizeInch(d.size));
+    return n != null ? Footage.fmtFt(n) : "";
+  }
+  function dayFootage() { return window.Footage ? Footage.dayFeet(state.coils, sizeInch) : null; }
+  function paintFootage() {
+    var n = dayFootage(), t = n != null ? Footage.fmtFt(n) : "";
+    ["s-ft", "d-ft"].forEach(function (id) {
+      var e = $(id); if (!e) return;
+      e.hidden = !t; setText(e, t);
+    });
+  }
   function weightFor(mid) {
     var d = (state.shift.details || {})[mid];
     if (!(d && d.avg > 0)) return null;
@@ -4802,6 +4828,8 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (hs0.hasBander && hs0.bander) sRow(dl, "Bander", hs0.bander);
     sRow(dl, "Coils ran", fmtCoils(histCoils(e)), "", "tot");
     sRow(dl, "Lbs ran", fmtInt(e.lbs) + " lbs", "", "tot");
+    var histFt = window.Footage ? Footage.dayFeet((e.state && e.state.coils) || [], sizeInch) : null;
+    if (histFt != null) sRow(dl, "Footage", Footage.fmtFt(histFt), "", "tot");
     body.appendChild(dl);
     var hs = e.state || {}, notes = trim(hs.shift && hs.shift.dayNotes);
     if (notes) { body.appendChild(el("p", "sh-sub", "Notes about my day")); body.appendChild(el("div", "hist-notes", notes)); }
