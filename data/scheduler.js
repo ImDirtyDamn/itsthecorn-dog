@@ -1,12 +1,15 @@
-/* SCHEDULER LOOKUP for /data/. Read only: GET /analyze, same coil-row hours split as Analyze.engine.buildParts.
-   Run hours on a matching coil row are the log's net hours split by coil weight (and by Draw when a row has no Draw).
-   lb/hr is always total lbs / total run hours, never an average of rates. THIN = under Analyze.engine.THIN (16) run hours.
-   Dedicated view so the phone JOB LOOKUP (lookup.js, GET /search) stays unchanged. No calendar finish date. */
+/* SCHEDULER LOOKUP for /data/. Read only: GET /analyze.
+   Hours start from the same log net hours as Analyze.engine.buildParts. On a mixed-job log whose coil rows all
+   have a usable round finish size, this view splits those hours by footage share instead of weight share.
+   Footage for round steel wire: lb/ft = 2.67 × d², feet = lbs / (2.67 × d²), d = finish diameter in inches.
+   The rest of the data site keeps the weight-share split. lb/hr and ft/hr are totals over totals.
+   THIN = under Analyze.engine.THIN (16) run hours. Dedicated view so phone JOB LOOKUP stays unchanged. */
 (function (root) {
   "use strict";
 
   var CONDS = ["Grease", "Shape change", "Stainless", "Dead-cast no-helix", "First pass", "Second pass", "Other"];
   var SIZE_TOL = 0.005, RED_TOL = 5, SIZE_STEP = 0.001, RED_STEP = 1, DAY_FALLBACK = 11.5, SIZE_EPS = 0.0005, RED_EPS = 0.15;
+  var LB_PER_FT = 2.67;
   var C, host, data = null, parts = [], last = null;
 
   function E() { return root.Analyze && root.Analyze.engine; }
@@ -16,6 +19,7 @@
   function n1(v) { return C.n1(v); }
   function gradeOf(g) { return root.Fields && Fields.grade ? Fields.grade(g) : String(g || "").toUpperCase().trim(); }
   function gk(g) { return String(g || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function num(v) { return v === null || v === undefined || v === "" || isNaN(+v) ? null : +v; }
 
   function sizeBare(v) { return String(v == null ? "" : v).trim().toLowerCase().replace(/\s*(?:"|''|in\.?|inch(?:es)?)$/, ""); }
   function sizeIn(v) {
@@ -33,6 +37,13 @@
     if (n !== null && n !== undefined && n > 0) return n;
     return sizeIn(which === "start" ? p.start : p.finish);
   }
+  function lbPerFt(d) { return d > 0 ? LB_PER_FT * d * d : null; }
+  function feetOf(lbs, d) { var w = lbPerFt(d); return w && lbs > 0 ? lbs / w : null; }
+  function roundFinish(c) {
+    if (!c || String(c.shape || "").toLowerCase() === "shape") return null;
+    var d = num(c.finish_in); if (d !== null && d > 0) return d;
+    return sizeIn(c.finish);
+  }
   function reductionOf(p) {
     if (p.reduction !== null && p.reduction !== undefined && isFinite(p.reduction)) return Math.round(p.reduction * 10) / 10;
     if (p.shape === "shape") return null;
@@ -49,6 +60,51 @@
   }
   function fmtSize(n) { if (n == null) return ""; var t = n.toFixed(3); return (t.charAt(0) === "0" ? t.slice(1) : t) + '"'; }
   function machineName(d) { return d && /^[1-9]$/.test(String(d)) ? "Draw " + d : "No Draw"; }
+  function jobKey(r) { return [gk(r.grade), sizeIn(r.start) || r.start || "", sizeIn(r.finish) || r.finish || "", r.shape || ""].join("|"); }
+
+  /* Scheduler-only parts: same lbs/coil/draw split as Analyze, hours by footage on mixed-job logs when every row is round. */
+  function buildSchedParts(j) {
+    var eng = E(), by = function (rows) { var o = {}; (rows || []).forEach(function (r) { (o[r.log_id] = o[r.log_id] || []).push(r); }); return o; };
+    var coils = by(j.coils), partsOut = [];
+    (j.logs || []).forEach(function (l) {
+      var D = eng.drawList ? eng.drawList(l.draws) : String(l.draws || "").split(",").filter(Boolean);
+      var cs = coils[l.id] || [];
+      var raw = cs.length ? cs.map(function (c) {
+        return { draw: c.draw !== null && c.draw !== undefined && c.draw !== "" ? String(c.draw) : "", grade: String(c.grade || "").trim(),
+          finish: String(c.finish || "").trim(), start: String(c.start_size || "").trim(), startIn: num(c.start_in), finishIn: num(c.finish_in),
+          reduction: num(c.reduction), shape: String(c.shape || "").trim(), w: Math.max(num(c.weight) || 0, 0),
+          coils: eng.coilCount(c), tags: eng.tagList(c.tags), d: roundFinish(c) };
+      }) : [{ draw: "", grade: "", finish: "", start: "", startIn: null, finishIn: null, reduction: null, shape: "", w: 0, coils: 0, tags: [], d: null }];
+      var wsum = raw.reduce(function (a, r) { return a + r.w; }, 0);
+      var total = num(l.total_lbs); if (total === null && wsum > 0) total = wsum;
+      var hours = num(l.net_hours); if (hours !== null && hours <= 0) hours = null;
+      raw.forEach(function (r) {
+        r.lbs = total === null ? 0 : (wsum > 0 ? total * r.w / wsum : total / raw.length);
+        r.feet = r.d ? feetOf(r.lbs, r.d) : null;
+      });
+      var keys = {}; raw.forEach(function (r) { keys[jobKey(r)] = 1; });
+      var mixed = Object.keys(keys).length > 1;
+      var allRound = raw.every(function (r) { return r.d && r.feet > 0; });
+      var fsum = raw.reduce(function (a, r) { return a + (r.feet || 0); }, 0);
+      var useFeet = mixed && allRound && fsum > 0;
+      raw.forEach(function (r) {
+        r.share = useFeet ? r.feet / fsum : (wsum > 0 ? r.w / wsum : 1 / raw.length);
+      });
+      raw.forEach(function (r) {
+        var targets = r.draw ? [r.draw] : (D.length ? D : [""]), k = targets.length;
+        targets.forEach(function (d) {
+          partsOut.push({
+            log_id: l.id, date: l.shift_date, op: String(l.operator || "").trim().replace(/\s+/g, " "),
+            draw: d, grade: gradeOf(r.grade), finish: r.finish, start: r.start, startIn: r.startIn, finishIn: r.finishIn,
+            reduction: r.reduction, shape: r.shape, tags: r.tags, mixed: mixed, footageSplit: useFeet,
+            lbs: total === null ? null : r.lbs / k, coils: r.coils / k, hours: hours === null ? null : hours * r.share / k,
+            feet: r.feet === null ? null : r.feet / k, rated: total !== null && hours !== null, logHours: hours
+          });
+        });
+      });
+    });
+    return partsOut;
+  }
 
   function parseQuery(raw) {
     var q = {
@@ -109,36 +165,46 @@
       m[k].push(p);
     });
     return order.map(function (k) {
-      var ps = m[k], lbs = 0, coils = 0, hours = 0, ratedLbs = 0, ratedHrs = 0, ids = {};
+      var ps = m[k], lbs = 0, coils = 0, hours = 0, feet = 0, ratedLbs = 0, ratedHrs = 0, ratedFeet = 0, ids = {}, mixed = false, hasFeet = true;
       ps.forEach(function (p) {
         lbs += p.lbs || 0; coils += p.coils || 0; hours += p.hours || 0; ids[p.log_id] = 1;
-        if (p.rated) { ratedLbs += p.lbs || 0; ratedHrs += p.hours || 0; }
+        if (p.mixed) mixed = true;
+        if (p.feet === null || p.feet === undefined) hasFeet = false; else feet += p.feet;
+        if (p.rated) { ratedLbs += p.lbs || 0; ratedHrs += p.hours || 0; if (p.feet) ratedFeet += p.feet; }
       });
       var p0 = ps[0];
       return {
         key: k, log_id: p0.log_id, date: p0.date, op: p0.op, draw: p0.draw, machine: machineName(p0.draw),
         grade: p0.grade, start: partSize(p0, "start"), finish: partSize(p0, "finish"), reduction: reductionOf(p0),
-        tags: p0.tags || [], lbs: lbs, coils: coils, hours: hours,
-        lbhr: ratedHrs > 0 ? ratedLbs / ratedHrs : null, logHours: p0.logHours, ids: Object.keys(ids)
+        tags: p0.tags || [], lbs: lbs, coils: coils, hours: hours, feet: hasFeet ? feet : null, mixed: mixed,
+        lbhr: ratedHrs > 0 ? ratedLbs / ratedHrs : null, fthr: ratedHrs > 0 && ratedFeet > 0 ? ratedFeet / ratedHrs : null,
+        logHours: p0.logHours, ids: Object.keys(ids)
       };
     }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : a.machine < b.machine ? -1 : 1; });
   }
   function summarize(runs) {
-    var lbs = 0, coils = 0, hours = 0, ratedLbs = 0, ratedHrs = 0, slow = null, fast = null;
+    var lbs = 0, coils = 0, hours = 0, feet = 0, ratedLbs = 0, ratedHrs = 0, ratedFeet = 0, slow = null, fast = null, slowF = null, fastF = null, allFeet = true;
     runs.forEach(function (r) {
       lbs += r.lbs || 0; coils += r.coils || 0; hours += r.hours || 0;
+      if (r.feet === null) allFeet = false; else feet += r.feet;
       if (r.lbhr !== null) {
         ratedLbs += r.lbs || 0; ratedHrs += r.hours || 0;
         if (!slow || r.lbhr < slow.lbhr) slow = r;
         if (!fast || r.lbhr > fast.lbhr) fast = r;
       }
+      if (r.fthr !== null) {
+        ratedFeet += r.feet || 0;
+        if (!slowF || r.fthr < slowF.fthr) slowF = r;
+        if (!fastF || r.fthr > fastF.fthr) fastF = r;
+      }
     });
     return {
-      n: runs.length, lbs: lbs, coils: coils, hours: hours,
+      n: runs.length, lbs: lbs, coils: coils, hours: hours, feet: allFeet ? feet : null,
       lbhr: ratedHrs > 0 ? ratedLbs / ratedHrs : null,
+      fthr: ratedHrs > 0 && ratedFeet > 0 && allFeet ? ratedFeet / ratedHrs : null,
       avgCoil: coils > 0 ? lbs / coils : null,
       thin: hours > 0 && hours < THIN(),
-      slow: slow, fast: fast, runs: runs
+      slow: slow, fast: fast, slowF: slowF, fastF: fastF, runs: runs
     };
   }
   function typicalDayHours(runs) {
@@ -158,29 +224,52 @@
     sum.ok = true; sum.q = q; sum.dayHours = typicalDayHours(runs);
     return sum;
   }
-  function planTime(sum, pounds, coils, dayHours) {
-    var lbs = pounds, fromCoils = false;
-    if ((lbs === "" || lbs == null || !(+lbs > 0)) && coils !== "" && coils != null && +coils > 0) {
+  function planTime(sum, pounds, coils, dayHours, changeMin) {
+    var lbs = pounds, fromCoils = false, coilN = coils === "" || coils == null ? null : +coils;
+    if ((lbs === "" || lbs == null || !(+lbs > 0)) && coilN > 0) {
       if (!(sum.avgCoil > 0)) return { ok: false, error: "These runs have no coil weights to estimate pounds from." };
-      lbs = +coils * sum.avgCoil; fromCoils = true;
+      lbs = coilN * sum.avgCoil; fromCoils = true;
     } else lbs = lbs === "" || lbs == null ? null : +lbs;
     if (!(lbs > 0)) return { ok: false, error: "Enter the job's total pounds, or the number of coils." };
-    if (!(sum.lbhr > 0)) return { ok: false, error: "These runs have no run hours, so lb/hr cannot be worked out." };
     var day = dayHours === "" || dayHours == null ? sum.dayHours : +dayHours;
     if (!(day > 0)) return { ok: false, error: "Run hours per day must be more than 0." };
-    var hours = lbs / sum.lbhr, days = hours / day;
-    var slowH = sum.slow && sum.slow.lbhr > 0 ? lbs / sum.slow.lbhr : null;
-    var fastH = sum.fast && sum.fast.lbhr > 0 ? lbs / sum.fast.lbhr : null;
+    var finishN = sum.q && sum.q.finishN, jobFeet = finishN ? feetOf(lbs, finishN) : null;
+    var useFeet = !!(jobFeet > 0 && sum.fthr > 0);
+    if (!useFeet && !(sum.lbhr > 0)) return { ok: false, error: "These runs have no run hours, so lb/hr cannot be worked out." };
+    var drawHours = useFeet ? jobFeet / sum.fthr : lbs / sum.lbhr;
+    var change = changeMin === "" || changeMin == null ? null : +changeMin;
+    if (change !== null && !(change >= 0)) return { ok: false, error: "Minutes per coil changeover must be 0 or more." };
+    var changeHours = 0, changeCoils = coilN;
+    if (change !== null) {
+      if (!(changeCoils > 0)) {
+        if (!(sum.avgCoil > 0)) return { ok: false, error: "Enter the number of coils to add changeover time." };
+        changeCoils = lbs / sum.avgCoil;
+      }
+      changeHours = changeCoils * change / 60;
+    }
+    var hours = drawHours + changeHours, days = hours / day;
+    var slowH = null, fastH = null;
+    if (useFeet && sum.slowF && sum.fastF && sum.slowF.fthr > 0 && sum.fastF.fthr > 0) {
+      slowH = jobFeet / sum.slowF.fthr + changeHours;
+      fastH = jobFeet / sum.fastF.fthr + changeHours;
+    } else if (sum.slow && sum.fast && sum.slow.lbhr > 0 && sum.fast.lbhr > 0) {
+      slowH = lbs / sum.slow.lbhr + changeHours;
+      fastH = lbs / sum.fast.lbhr + changeHours;
+    }
     return {
-      ok: true, lbs: lbs, fromCoils: fromCoils, coils: coils === "" || coils == null ? null : +coils,
-      hours: hours, days: days, dayHours: day,
+      ok: true, lbs: lbs, fromCoils: fromCoils, coils: coilN, useFeet: useFeet, jobFeet: jobFeet,
+      drawHours: drawHours, changeHours: changeHours, changeMin: change, changeCoils: changeCoils,
+      hours: hours, days: days, dayHours: day, impliedLbhr: drawHours > 0 ? lbs / drawHours : null,
       slowHours: slowH, fastHours: fastH,
-      slowDays: slowH !== null ? slowH / day : null, fastDays: fastH !== null ? fastH / day : null
+      slowDays: slowH !== null ? slowH / day : null, fastDays: fastH !== null ? fastH / day : null,
+      slowRate: useFeet && sum.slowF ? sum.slowF.fthr : (sum.slow ? sum.slow.lbhr : null),
+      fastRate: useFeet && sum.fastF ? sum.fastF.fthr : (sum.fast ? sum.fast.lbhr : null)
     };
   }
 
-  var engine = { CONDS: CONDS, SIZE_TOL: SIZE_TOL, RED_TOL: RED_TOL, DAY_FALLBACK: DAY_FALLBACK, sizeIn: sizeIn,
-    parseQuery: parseQuery, queryError: queryError, search: search, planTime: planTime, typicalDayHours: typicalDayHours, reductionOf: reductionOf };
+  var engine = { CONDS: CONDS, SIZE_TOL: SIZE_TOL, RED_TOL: RED_TOL, DAY_FALLBACK: DAY_FALLBACK, LB_PER_FT: LB_PER_FT, sizeIn: sizeIn,
+    feetOf: feetOf, buildSchedParts: buildSchedParts, parseQuery: parseQuery, queryError: queryError, search: search, planTime: planTime,
+    typicalDayHours: typicalDayHours, reductionOf: reductionOf };
   if (typeof module !== "undefined" && module.exports) { module.exports = engine; }
 
   var CSS = ".sch-sub{color:var(--fg-dim);font-size:.9rem;line-height:1.4;margin:8px 0 12px}" +
@@ -188,6 +277,7 @@
     ".sch-step button{min-width:48px;padding:0;font-size:22px;font-weight:bold}" +
     ".sch-tol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.75rem}" +
     ".sch-calc{margin-top:16px}.sch-range{margin-top:8px}" +
+    ".sch-mixed{display:inline-block;margin-left:6px;padding:1px 5px;border:1px solid var(--amber);color:var(--amber);font-size:11px;letter-spacing:.04em}" +
     "@media (max-width:599px){.sch-tol{grid-template-columns:minmax(0,1fr)}}";
   function addCss() { if (document.getElementById("sch-css")) return; var s = document.createElement("style"); s.id = "sch-css"; s.textContent = CSS; (document.head || document.documentElement).appendChild(s); }
 
@@ -195,7 +285,7 @@
   function fld(label, id, val, attrs) {
     return '<div class="field"><label class="lbl" for="' + id + '">' + esc(label) + '</label><input class="in" id="' + id + '" value="' + esc(val || "") + '" autocomplete="off" ' + (attrs || "") + "></div>";
   }
-  function stepBox(label, id, val, step) {
+  function stepBox(label, id, val) {
     return '<div class="field"><label class="lbl" for="' + id + '">' + esc(label) + '</label><div class="sch-step">' +
       '<button type="button" data-step="' + id + '" data-dir="-1" aria-label="Decrease ' + esc(label) + '">\u2212</button>' +
       '<input class="in" id="' + id + '" value="' + esc(val) + '" inputmode="decimal" autocomplete="off">' +
@@ -229,7 +319,7 @@
   function renderShell() {
     addCss();
     host.innerHTML = '<h3 class="vw-title" style="margin-top:16px">SCHEDULER LOOKUP</h3>' +
-      '<p class="sch-sub">Look up how matching jobs actually ran. Every search box is optional. Area reduction is worked out from start and finish when both are filled. Results are recorded history; the calculator below uses those same runs.</p>' +
+      '<p class="sch-sub">Look up how matching jobs actually ran. Every search box is optional. Area reduction is worked out from start and finish when both are filled. Mixed-job logs split run hours by footage when every coil row has a round finish size. Results are recorded history; the calculator below uses those same runs.</p>' +
       '<div class="row2">' + fld("Grade", "sch-grade", "", 'placeholder="10B21" autocapitalize="characters" style="text-transform:uppercase"') +
       fld("Area reduction %", "sch-red", "", 'inputmode="decimal" placeholder="36"') + "</div>" +
       '<div class="row2">' + fld("Start size (in)", "sch-start", "", 'inputmode="decimal" placeholder=".750"') +
@@ -237,8 +327,8 @@
       '<p class="snote" id="sch-ra"></p>' +
       '<div class="field"><span class="lbl">Run condition</span><div class="fchips" id="sch-conds">' +
       CONDS.map(function (t) { return '<button type="button" data-cond="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div></div>" +
-      '<div class="sch-tol">' + stepBox("Size tolerance (in)", "sch-stol", SIZE_TOL.toFixed(3), SIZE_STEP) +
-      stepBox("Area reduction tolerance (points)", "sch-rtol", String(RED_TOL), RED_STEP) + "</div>" +
+      '<div class="sch-tol">' + stepBox("Size tolerance (in)", "sch-stol", SIZE_TOL.toFixed(3)) +
+      stepBox("Area reduction tolerance (points)", "sch-rtol", String(RED_TOL)) + "</div>" +
       '<button type="button" class="big solid" id="sch-go">SEARCH</button>' +
       '<button type="button" class="big" id="sch-sim" style="margin-top:8px">SHOW SIMILAR</button>' +
       '<div class="msg" id="sch-st" hidden role="status"></div><div id="sch-res"></div>';
@@ -261,10 +351,11 @@
   function runCard(r) {
     var spec = [r.finish != null ? fmtSize(r.finish) : "", r.grade || "", r.start != null ? "from " + fmtSize(r.start) : "", r.reduction != null ? r.reduction + "% RA" : "", (r.tags || []).join(" + ")].filter(Boolean).join(" \u00b7 ");
     return '<div class="logcard" data-logs="' + esc(r.log_id) + '"><div class="lc1"><b>' + esc(C.day(r.date, true)) +
-      '</b><span>' + esc(r.machine) + "</span></div><div class=\"lc2\"><span class=\"tag\">" + esc(r.op) + "</span></div>" +
-      '<div class="lc3"><div><i>LBS</i><b>' + n0(r.lbs) + "</b></div><div><i>RUN HOURS</i><b>" + (r.hours > 0 ? n1(r.hours) : "\u2013") +
-      "</b></div><div><i>LB/HR</i><b>" + (r.lbhr !== null ? n0(r.lbhr) : "\u2013") + "</b></div></div>" +
-      (spec ? '<p class="snote">' + esc(spec) + "</p>" : "") + "</div>";
+      '</b><span>' + esc(r.machine) + "</span></div><div class=\"lc2\"><span class=\"tag\">" + esc(r.op) + "</span>" +
+      (r.mixed ? '<span class="sch-mixed">MIXED</span>' : "") + "</div>" +
+      '<div class="lc3 four"><div><i>LBS</i><b>' + n0(r.lbs) + "</b></div><div><i>RUN HOURS</i><b>" + (r.hours > 0 ? n1(r.hours) : "\u2013") +
+      "</b></div><div><i>LB/HR</i><b>" + (r.lbhr !== null ? n0(r.lbhr) : "\u2013") + "</b></div><div><i>FT/HR</i><b>" + (r.fthr !== null ? n0(r.fthr) : "\u2013") +
+      "</b></div></div>" + (spec ? '<p class="snote">' + esc(spec) + "</p>" : "") + "</div>";
   }
   function renderResults(sum) {
     var box = $("sch-res");
@@ -272,48 +363,56 @@
     var h = '<div class="stats">' +
       '<div class="stat"><i>Past runs</i><b>' + sum.n + "</b><small>matching runs</small></div>" +
       '<div class="stat"><i>Average lb/hr</i><b>' + (sum.lbhr !== null ? n0(sum.lbhr) : "\u2013") + "</b><small>total lbs / total run hours" + thinTag(sum.hours) + "</small></div>" +
+      '<div class="stat"><i>Average ft/hr</i><b>' + (sum.fthr !== null ? n0(sum.fthr) : "\u2013") + "</b><small>total feet / total run hours</small></div>" +
       '<div class="stat"><i>Slowest run</i><b>' + (sum.slow ? n0(sum.slow.lbhr) : "\u2013") + "</b><small>" + (sum.slow ? esc(C.day(sum.slow.date, true) + " \u00b7 " + sum.slow.machine) : "no run hours") + "</small></div>" +
       '<div class="stat"><i>Fastest run</i><b>' + (sum.fast ? n0(sum.fast.lbhr) : "\u2013") + "</b><small>" + (sum.fast ? esc(C.day(sum.fast.date, true) + " \u00b7 " + sum.fast.machine) : "no run hours") + "</small></div></div>";
     if (sum.thin) h += '<p class="snote">THIN DATA: under ' + THIN() + " run hours in these matching runs. Treat the rate as a hint.</p>";
-    h += '<p class="snote">' + n0(sum.lbs) + " lbs \u00b7 " + n1(sum.hours) + " run hours" + (sum.q.similar ? " \u00b7 similar sizes \u00b1" + sum.q.sizeTol.toFixed(3) + " in, reduction \u00b1" + sum.q.redTol + " points" : "") + ".</p>";
+    h += '<p class="snote">' + n0(sum.lbs) + " lbs \u00b7 " + n1(sum.hours) + " run hours" + (sum.feet !== null ? " \u00b7 " + n0(sum.feet) + " ft" : "") +
+      (sum.q.similar ? " \u00b7 similar sizes \u00b1" + sum.q.sizeTol.toFixed(3) + " in, reduction \u00b1" + sum.q.redTol + " points" : "") + ".</p>";
     h += sum.runs.map(runCard).join("");
     h += '<div class="sch-calc panel"><h3 style="margin-top:0">RUN TIME</h3>' +
-      '<p class="snote">Based on the ' + sum.n + " past run" + (sum.n === 1 ? "" : "s") + " shown. Hours = pounds \u00f7 average lb/hr. Days = run hours \u00f7 run hours per day.</p>" +
+      '<p class="snote">Based on the ' + sum.n + " past run" + (sum.n === 1 ? "" : "s") + " shown. With a finish size and footage on these runs, hours = job feet \u00f7 average ft/hr. Otherwise hours = pounds \u00f7 average lb/hr. Days = run hours \u00f7 run hours per day.</p>" +
       '<div class="row2">' + fld("Total pounds", "sch-lbs", "", 'inputmode="decimal" placeholder="20000"') +
       fld("Coils (optional)", "sch-coils", "", 'inputmode="decimal" placeholder="4"') + "</div>" +
-      fld("Run hours per day", "sch-day", String(sum.dayHours), 'inputmode="decimal"') +
+      '<div class="row2">' + fld("Run hours per day", "sch-day", String(sum.dayHours), 'inputmode="decimal"') +
+      fld("Minutes per coil changeover", "sch-chg", "", 'inputmode="decimal" placeholder="5"') + "</div>" +
       '<div id="sch-plan"></div></div>';
     box.innerHTML = h;
-    ["sch-lbs", "sch-coils", "sch-day"].forEach(function (id) { $(id).addEventListener("input", paintPlan); });
+    ["sch-lbs", "sch-coils", "sch-day", "sch-chg"].forEach(function (id) { $(id).addEventListener("input", paintPlan); });
     paintPlan();
   }
   function paintPlan() {
     var box = $("sch-plan"); if (!box || !last) return;
-    var plan = planTime(last, $("sch-lbs").value.trim(), $("sch-coils").value.trim(), $("sch-day").value.trim());
+    var plan = planTime(last, $("sch-lbs").value.trim(), $("sch-coils").value.trim(), $("sch-day").value.trim(), $("sch-chg").value.trim());
     if (!plan.ok) { box.innerHTML = plan.error && ($("sch-lbs").value.trim() || $("sch-coils").value.trim()) ? '<p class="snote">' + esc(plan.error) + "</p>" : ""; return; }
     var h = '<div class="stats">' +
-      '<div class="stat"><i>Run hours needed</i><b>' + n1(plan.hours) + "</b><small>" + n0(plan.lbs) + " lbs" + (plan.fromCoils ? " from " + plan.coils + " coils \u00d7 avg coil weight" : "") + "</small></div>" +
-      '<div class="stat"><i>Days</i><b>' + n1(plan.days) + "</b><small>" + n1(plan.hours) + " run hours \u00f7 " + n1(plan.dayHours) + " per day</small></div></div>";
+      '<div class="stat"><i>Run hours needed</i><b>' + n1(plan.hours) + "</b><small>" + n0(plan.lbs) + " lbs" + (plan.fromCoils ? " from " + plan.coils + " coils \u00d7 avg coil weight" : "") +
+      (plan.useFeet ? " \u00b7 " + n0(plan.jobFeet) + " ft" : "") + (plan.changeHours ? " \u00b7 +" + n1(plan.changeHours) + " hr changeover" : "") + "</small></div>" +
+      '<div class="stat"><i>Days</i><b>' + n1(plan.days) + "</b><small>" + n1(plan.hours) + " run hours \u00f7 " + n1(plan.dayHours) + " per day</small></div>" +
+      (plan.useFeet ? '<div class="stat"><i>Implied lb/hr</i><b>' + n0(plan.impliedLbhr) + "</b><small>pounds \u00f7 footage hours</small></div>" : "") +
+      "</div>";
     if (plan.slowHours !== null && plan.fastHours !== null) {
-      h += '<div class="sch-range stats"><div class="stat"><i>Slowest pace</i><b>' + n1(plan.slowHours) + " hr</b><small>" + n1(plan.slowDays) + " days at " + n0(last.slow.lbhr) + " lb/hr</small></div>" +
-        '<div class="stat"><i>Fastest pace</i><b>' + n1(plan.fastHours) + " hr</b><small>" + n1(plan.fastDays) + " days at " + n0(last.fast.lbhr) + " lb/hr</small></div></div>";
+      h += '<div class="sch-range stats"><div class="stat"><i>Slowest pace</i><b>' + n1(plan.slowHours) + " hr</b><small>" + n1(plan.slowDays) + " days at " +
+        n0(plan.slowRate) + (plan.useFeet ? " ft/hr" : " lb/hr") + "</small></div>" +
+        '<div class="stat"><i>Fastest pace</i><b>' + n1(plan.fastHours) + " hr</b><small>" + n1(plan.fastDays) + " days at " +
+        n0(plan.fastRate) + (plan.useFeet ? " ft/hr" : " lb/hr") + "</small></div></div>";
     }
     h += '<p class="snote">Based on the ' + last.n + " past run" + (last.n === 1 ? "" : "s") + " shown.</p>";
     box.innerHTML = h;
   }
   function runSearch(similar) {
-    if (!parts.length && data) parts = E().buildParts(data);
+    if (!parts.length && data) parts = buildSchedParts(data);
     var raw = readForm(similar), sum = search(parts, raw);
     if (!sum.ok) { status("bad", sum.error); $("sch-res").innerHTML = ""; last = null; return; }
     last = sum;
-    status("", sum.n ? "" : "");
+    status("", "");
     $("sch-st").hidden = true;
     renderResults(sum);
   }
   function load() {
     host.innerHTML = '<p class="muted" style="margin-top:24px">Loading\u2026</p>';
     C.api("/analyze").then(function (j) {
-      data = j; parts = E().buildParts(j); renderShell();
+      data = j; parts = buildSchedParts(j); renderShell();
     }).catch(function (e) {
       if (e.message === "401") return;
       host.innerHTML = '<div class="msg bad" role="alert">Could not load data: ' + esc(e.message === "Failed to fetch" ? "no connection to the database." : e.message) + '</div><button class="big" id="sch-retry" type="button">TRY AGAIN</button>';
@@ -323,7 +422,7 @@
   function show(el, ctx) {
     C = ctx; host = el;
     if (!E()) { host.innerHTML = '<div class="msg bad">The page did not load fully. Reload it.</div>'; return; }
-    if (data) { parts = E().buildParts(data); renderShell(); return; }
+    if (data) { parts = buildSchedParts(data); renderShell(); return; }
     load();
   }
   root.Scheduler = { show: show, reset: function () { data = null; parts = []; last = null; }, engine: engine };
