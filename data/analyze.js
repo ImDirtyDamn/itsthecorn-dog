@@ -328,11 +328,13 @@
     nm(f.ops, opts.ops, "operators"); nm(f.draws, opts.draws, "draws"); nm(f.grades, opts.grades, "grades"); nm(f.finishes, opts.finishes, "sizes"); nm(f.packs, opts.packs, "packaging"); nm(f.custs, opts.custs, "customers"); nm(f.tags, opts.tags, "conditions"); nm(f.shifts, opts.shifts, "shifts");
     return p.length ? p.join(" \u00b7 ") : "everything";
   }
+  function packHtml(v) { return root.Fields && root.Fields.packView ? root.Fields.packView(v) : esc(v); }
+  function packSpell(v) { return root.Fields && root.Fields.packSpellText ? root.Fields.packSpellText(v) : v; }
   function chipRow(pfx, key, label, list, sel, prefix) {
     if (!list.length) return '<div class="field"><span class="lbl">' + label + '</span><p class="muted" style="margin:0;font-size:13px">None written on any log yet.</p></div>';
     return '<div class="field"><span class="lbl">' + label + ' <em class="muted">' + (sel.length ? sel.length + " picked" : "all") + '</em></span><div class="fchips">' +
       '<button type="button" data-fk="' + key + '" data-fv="" class="' + (sel.length ? "" : "on") + '">ALL</button>' +
-      list.map(function (o) { return '<button type="button" data-fk="' + key + '" data-fv="' + esc(o.v) + '" class="' + (sel.indexOf(o.v) >= 0 ? "on" : "") + '">' + esc((prefix || "") + o.t) + '</button>'; }).join("") + '</div></div>';
+      list.map(function (o) { return '<button type="button" data-fk="' + key + '" data-fv="' + esc(o.v) + '" class="' + (sel.indexOf(o.v) >= 0 ? "on" : "") + '">' + (key === "packs" ? packHtml(o.t) : esc((prefix || "") + o.t)) + '</button>'; }).join("") + '</div></div>';
   }
   function fEditor(pfx, f) {
     return '<div class="quick" data-quick="' + pfx + '"><button type="button" data-q="7">7 DAYS</button><button type="button" data-q="30">30 DAYS</button><button type="button" data-q="month">MONTH</button><button type="button" data-q="all">ALL</button></div>' +
@@ -557,7 +559,7 @@
     $("gunsort").onclick = function () { G.sort = { col: "", dir: -1 }; render(); };
     var R = groupRows(), t = R.total;
     $("gtable").innerHTML = (R.rows.length ? R.rows.map(function (r) {
-      return '<tr' + lgs(r.ids) + '><td>' + esc(r.label) + '</td><td>' + r.shifts + '</td><td>' + fmt("lbs", r.lbs) + '</td><td>' + fmt("coils", r.coils) + '</td><td>' + fmt("hours", r.hours) + '</td><td>' + fmt("lbhr", r.lbhr) + '</td><td>' + fmt("dt", r.dt / 60) + '</td><td>' + fmt("short", r.short) + '</td></tr>';
+      return '<tr' + lgs(r.ids) + '><td' + (G.by === "packaging" ? ' class="packc"' : "") + '>' + (G.by === "packaging" && r.label !== "(not written)" ? packHtml(r.label) : esc(r.label)) + '</td><td>' + r.shifts + '</td><td>' + fmt("lbs", r.lbs) + '</td><td>' + fmt("coils", r.coils) + '</td><td>' + fmt("hours", r.hours) + '</td><td>' + fmt("lbhr", r.lbhr) + '</td><td>' + fmt("dt", r.dt / 60) + '</td><td>' + fmt("short", r.short) + '</td></tr>';
     }).join("") : '<tr><td colspan="8" class="muted">No logs match these filters.</td></tr>') +
       '<tr class="tot"><td>ALL</td><td>' + t.shifts + '</td><td>' + fmt("lbs", t.lbs) + '</td><td>' + fmt("coils", t.coils) + '</td><td>' + fmt("hours", t.hours) + '</td><td>' + fmt("lbhr", t.lbhr) + '</td><td>' + fmt("dt", t.dt / 60) + '</td><td>' + fmt("short", t.short) + '</td></tr>';
     $("gcsv").onclick = function () {
@@ -577,7 +579,7 @@
       var step = G.by === "week" ? 7 : 1, x0 = dayNum(rows[0].key);
       lineChart(el, [{ color: "#39ff6a", pts: rows.map(function (r) { return { x: (dayNum(r.key) - x0) / step, y: mval(r, m), ids: r.ids, tip: r.label + "\n" + METRICS[m] + ": " + fmt(m, mval(r, m)) + " \u00b7 " + r.shifts + " shift" + (r.shifts === 1 ? "" : "s"), why: METRIC_WHY[m] + " Each dot is one " + (G.by === "week" ? "week" : "day") + "." }; }) }],
         { min: 0, max: (dayNum(rows[rows.length - 1].key) - x0) / step, label: function (x) { var d = new Date((x0 + x * step) * 864e5); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate(); } }, METRICS[m]);
-    } else barChart(el, R.rows.map(function (r) { return { label: r.label, v: mval(r, m), ids: r.ids, tip: BYS[G.by] + ": " + r.label + "\n" + METRICS[m] + ": " + fmt(m, mval(r, m)) + " \u00b7 " + r.shifts + " shift" + (r.shifts === 1 ? "" : "s"), why: METRIC_WHY[m] + (G.by === "reason" ? " A shift with two reasons picked counts under both." : " A shift that ran several " + BYS[G.by].toLowerCase() + "s counts in each, so group shifts can add up to more than the total.") }; }), m);
+    } else barChart(el, R.rows.map(function (r) { var lab = G.by === "packaging" && r.label !== "(not written)" ? packSpell(r.label) : r.label; return { label: r.label, v: mval(r, m), ids: r.ids, tip: (G.by === "packaging" ? lab : BYS[G.by] + ": " + r.label) + "\n" + METRICS[m] + ": " + fmt(m, mval(r, m)) + " \u00b7 " + r.shifts + " shift" + (r.shifts === 1 ? "" : "s"), why: METRIC_WHY[m] + (G.by === "reason" ? " A shift with two reasons picked counts under both." : " A shift that ran several " + BYS[G.by].toLowerCase() + "s counts in each, so group shifts can add up to more than the total.") }; }), m);
   }
 
   /* ---- OPERATOR progress ---- */
@@ -680,7 +682,7 @@
     h += '<h3>By run condition</h3>' + (R.tagged ? facTable(head, [].concat.apply([], R.conds.map(function (c) {
       return [facCells("With " + esc(c.tag), c.with), facCells('<span class="muted">Without ' + esc(c.tag) + '</span>', c.without, "sub")];
     })).concat([facCells("No condition tagged", R.none, "tot")]), "") : '<p class="muted">No run conditions tagged on ' + esc(mname) + ' yet. Operators tag Grease, Shape change, Stainless or Other per coil in the tracker.</p>');
-    h += '<h3>By packaging</h3>' + (R.packs.length ? facTable(head, R.packs.map(function (r) { return facCells(esc(r.label), r); }), "") : '<p class="muted">No packaging on ' + esc(mname) + ' yet. Operators pick it on the job setup in the tracker.</p>');
+    h += '<h3>By packaging</h3>' + (R.packs.length ? facTable(head, R.packs.map(function (r) { return facCells(packHtml(r.label), r); }), "") : '<p class="muted">No packaging on ' + esc(mname) + ' yet. Operators pick it on the job setup in the tracker.</p>');
     h += '<h3>By customer code</h3>' + (R.custs.length ? facTable(head, R.custs.map(function (r) { return facCells(esc(r.label), r); }), "") : '<p class="muted">No customer codes on ' + esc(mname) + ' yet. Operators type them on the job setup in the tracker.</p>');
     h += '<div class="toolbar"><button type="button" id="fcsv">EXPORT FACTORS</button></div>';
     box.innerHTML = h;

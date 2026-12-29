@@ -16,7 +16,9 @@
    6) DRAW NEED RATES. Default lb/hr for Draw 1-9. Unknown draws use 2800. Used by the tracker setup, the
       Master Log views when a log has no recorded goal, and the sheet reader when a need-rate box is blank.
    7) PACKAGING ABBREVIATIONS. Display and Master Log text use one short form, e.g. "3B · STL · 1/2 · CB, NWB".
-      Job-card checkbox labels stay spelled out. Stored long and short text is mapped on display only. */
+      Job-card checkbox labels stay spelled out. Stored long and short text is mapped on display only.
+      On the data site, Fields.packView wraps that short form so a tight cell ends in … and hover or tap
+      shows the spelled-out packaging. Print and PDF keep the full short form. */
 (function () {
   "use strict";
   if (window.Fields) return;
@@ -370,6 +372,44 @@
     if (d.pack) return packAbbrevText(d.pack);
     return "";
   }
+  var PACK_SPELL = {
+    FURN: "Furnace work", "4B+BELLY": "4 bands plus a belly",
+    "0B": "0 bands", "1B": "1 band", "2B": "2 bands", "3B": "3 bands", "4B": "4 bands",
+    NYL: "Nylon", STL: "Steel", NONE: "None",
+    FULL: "Full coil", "1/2": "Cut in 1/2", "1/3": "Cut in 1/3",
+    CB: "Cardboard", SLV: "Sleeves", NWB: "Nylon + wire buckle"
+  };
+  function packSpellText(text) {
+    var raw = packNorm(text);
+    if (!raw) return "";
+    var abbr = packAbbrevText(raw), bits = abbr.split(/\s*·\s*/).filter(Boolean), parts = [], adds = [], i, j, sub, tok;
+    if (!bits.length) return raw;
+    for (i = 0; i < bits.length; i++) {
+      sub = bits[i].split(/\s*,\s*/).filter(Boolean);
+      if (!sub.length) return raw;
+      for (j = 0; j < sub.length; j++) {
+        tok = packToken(sub[j]);
+        if (!tok || !PACK_SPELL[tok.v]) return raw;
+        if (tok.k === "a") { if (adds.indexOf(PACK_SPELL[tok.v]) < 0) adds.push(PACK_SPELL[tok.v]); }
+        else parts.push(PACK_SPELL[tok.v]);
+      }
+    }
+    return packJoin(parts, adds) || raw;
+  }
+  function packEsc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function packBlank(s) { return !s || s === "\u2013" || s === "(not written)" || s === "Not written" || s === "(unknown)" || s === "(none)"; }
+  /* short form on screen; data-tip is the spelled-out packaging for hover.js (hover, or a tap) */
+  function packView(text) {
+    var abbr = packNorm(text);
+    if (packBlank(abbr)) return packEsc(abbr);
+    return '<span class="packv" data-tip="' + packEsc(packSpellText(abbr)) + '">' + packEsc(abbr) + '</span>';
+  }
+  function packViewList(list) {
+    var a = Array.isArray(list) ? list : String(list == null ? "" : list).split(/\s*;\s*/);
+    a = a.map(function (x) { return packNorm(x); }).filter(Boolean);
+    if (!a.length) return "";
+    return a.map(packView).join(", ");
+  }
 
   window.Fields = { grade: gradeNorm, hmSplit: hmSplit, hmJoin: hmJoin, enhance: enhance, scan: scan, sizeAmbig: sizeAmbig, sizeChoices: sizeChoices, sizePick: sizePick, sizeNeedsPick: sizeNeedsPick,
     COIL_LBS: COIL_LBS, compound: compound, compoundKnown: compoundKnown, COMPOUNDS: COMPOUNDS, niceDate: niceDate,
@@ -377,5 +417,6 @@
     drawNum: drawNum, needRateForDraw: needRateForDraw, needRateForDraws: needRateForDraws,
     fillGoalFallbacks: fillGoalFallbacks, recomputeLogSummary: recomputeLogSummary,
     PACK_ABBREV_HELP: PACK_ABBREV_HELP, packFromPkg: packFromPkg, packAbbrevText: packAbbrevText,
-    packAbbrevStored: packAbbrevStored, packAbbrevDetail: packAbbrevDetail };
+    packAbbrevStored: packAbbrevStored, packAbbrevDetail: packAbbrevDetail,
+    packSpellText: packSpellText, packView: packView, packViewList: packViewList };
 })();
