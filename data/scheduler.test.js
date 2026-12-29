@@ -20,9 +20,9 @@ var A = {
     { id: "L3", shift_date: "2026-12-03", draws: "1", net_hours: 5, total_lbs: 1000, operator: "Ann", downtime_minutes: 30 }
   ],
   coils: [
-    { log_id: "L1", draw: 1, weight: 2000, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", work_order: "336000", part: "A-1042", coils_in: 4, tot_avg_wgt: 5000, wo_coils: 10 },
-    { log_id: "L2", draw: 2, weight: 1600, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", work_order: "336001", part: "B-2000", coils_in: 4 },
-    { log_id: "L3", draw: 1, weight: 1000, finish: ".500", start_size: ".600", grade: "10B21", shape: "round", work_order: "336000", part: "A-1042", coils_in: 2 }
+    { log_id: "L1", draw: 1, weight: 2000, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", work_order: "336000", coils_in: 4, tot_avg_wgt: 5000, wo_coils: 10 },
+    { log_id: "L2", draw: 2, weight: 1600, finish: ".600", start_size: ".750", grade: "10B21", shape: "round", work_order: "336001", coils_in: 4 },
+    { log_id: "L3", draw: 1, weight: 1000, finish: ".500", start_size: ".600", grade: "10B21", shape: "round", work_order: "336000", coils_in: 2 }
   ],
   downtime: []
 };
@@ -37,8 +37,6 @@ var opAnn = S.search(parts, { op: "Ann" });
 eq("Ann matches two runs", opAnn.n, 2);
 var card = S.search(parts, { card: "336000" });
 eq("card 336000 matches two runs", card.n, 2);
-var part = S.search(parts, { partNo: "a-1042" });
-eq("part A-1042 matches two runs", part.n, 2);
 
 eq("L1 downtime % is 10", parts.filter(function (p) { return p.log_id === "L1"; })[0].hours, 10);
 var one = S.search(parts, { card: "336001" });

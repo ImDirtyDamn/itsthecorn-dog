@@ -24,7 +24,6 @@
   function num(v) { return v === null || v === undefined || v === "" || isNaN(+v) ? null : +v; }
   function crewName(s) { var e = E(); return e && e.crewName ? e.crewName(s) : String(s || "").trim().replace(/\s+/g, " "); }
   function opKey(s) { var e = E(); return e && e.opKey ? e.opKey(s) : crewName(s).toLowerCase(); }
-  function partKey(s) { var e = E(); return e && e.partKey ? e.partKey(s) : String(s || "").trim().replace(/\s+/g, " ").toLowerCase(); }
   function cardKey(s) {
     var t = String(s || "").trim().toLowerCase().replace(/\s+/g, "");
     var d = t.replace(/\D/g, "");
@@ -89,8 +88,8 @@
           finish: String(c.finish || "").trim(), start: String(c.start_size || "").trim(), startIn: num(c.start_in), finishIn: num(c.finish_in),
           reduction: num(c.reduction), shape: String(c.shape || "").trim(), w: Math.max(num(c.weight) || 0, 0),
           coils: eng.coilCount(c), tags: eng.tagList(c.tags), d: roundFinish(c),
-          card: String(c.work_order || "").trim(), partNo: String(c.part || "").trim() };
-      }) : [{ draw: "", grade: "", finish: "", start: "", startIn: null, finishIn: null, reduction: null, shape: "", w: 0, coils: 0, tags: [], d: null, card: "", partNo: "" }];
+          card: String(c.work_order || "").trim() };
+      }) : [{ draw: "", grade: "", finish: "", start: "", startIn: null, finishIn: null, reduction: null, shape: "", w: 0, coils: 0, tags: [], d: null, card: "" }];
       var wsum = raw.reduce(function (a, r) { return a + r.w; }, 0);
       var total = num(l.total_lbs); if (total === null && wsum > 0) total = wsum;
       var hours = num(l.net_hours); if (hours !== null && hours <= 0) hours = null;
@@ -114,7 +113,7 @@
             log_id: l.id, date: l.shift_date, op: crewName(l.operator), opKey: opKey(l.operator),
             draw: d, grade: gradeOf(r.grade), finish: r.finish, start: r.start, startIn: r.startIn, finishIn: r.finishIn,
             reduction: r.reduction, shape: r.shape, tags: r.tags, mixed: mixed, footageSplit: useFeet,
-            card: r.card, partNo: r.partNo,
+            card: r.card,
             lbs: total === null ? null : r.lbs / k, coils: r.coils / k, hours: hours === null ? null : hours * r.share / k,
             feet: r.feet === null ? null : r.feet / k, dtMin: downMin * r.share / k,
             rated: total !== null && hours !== null, logHours: hours
@@ -137,7 +136,6 @@
       draw: /^[1-9]$/.test(String(raw.draw || "")) ? String(raw.draw) : "",
       op: String(raw.op || "").trim(),
       card: String(raw.card || "").trim(),
-      partNo: String(raw.partNo || "").trim(),
       finish2: String(raw.finish2 || "").trim(),
       twoPass: !!raw.twoPass || !!String(raw.finish2 || "").trim()
     };
@@ -148,7 +146,6 @@
     q.targetRed = queryReduction(q);
     q.opKey = q.op ? opKey(q.op) : "";
     q.cardKey = q.card ? cardKey(q.card) : "";
-    q.partKey = q.partNo ? partKey(q.partNo) : "";
     return q;
   }
   function queryError(q) {
@@ -190,11 +187,10 @@
     if (q.draw && String(p.draw) !== q.draw) return false;
     if (q.opKey && p.opKey !== q.opKey) return false;
     if (q.cardKey && cardKey(p.card) !== q.cardKey) return false;
-    if (q.partKey && partKey(p.partNo) !== q.partKey) return false;
     return true;
   }
   function runKey(p) {
-    return [p.log_id, p.draw || "", gk(p.grade), partSize(p, "start"), partSize(p, "finish"), (p.tags || []).slice().sort().join("+"), cardKey(p.card), partKey(p.partNo)].join("|");
+    return [p.log_id, p.draw || "", gk(p.grade), partSize(p, "start"), partSize(p, "finish"), (p.tags || []).slice().sort().join("+"), cardKey(p.card)].join("|");
   }
   function groupRuns(matched) {
     var m = {}, order = [];
@@ -215,7 +211,7 @@
       return {
         key: k, log_id: p0.log_id, date: p0.date, op: p0.op, draw: p0.draw, machine: machineName(p0.draw),
         grade: p0.grade, start: partSize(p0, "start"), finish: partSize(p0, "finish"), reduction: reductionOf(p0),
-        tags: p0.tags || [], card: p0.card, partNo: p0.partNo, lbs: lbs, coils: coils, hours: hours, feet: hasFeet ? feet : null, mixed: mixed,
+        tags: p0.tags || [], card: p0.card, lbs: lbs, coils: coils, hours: hours, feet: hasFeet ? feet : null, mixed: mixed,
         dtMin: dtMin, lbhr: ratedHrs > 0 ? ratedLbs / ratedHrs : null, fthr: ratedHrs > 0 && ratedFeet > 0 ? ratedFeet / ratedHrs : null,
         logHours: p0.logHours, ids: Object.keys(ids)
       };
@@ -265,7 +261,7 @@
     if (q.twoPass) {
       var q2 = parseQuery({
         grade: q.grade, conds: q.conds, start: q.finish, finish: q.finish2, red: "",
-        sizeTol: q.sizeTol, redTol: q.redTol, similar: q.similar, draw: q.draw, op: q.op, card: q.card, partNo: q.partNo
+        sizeTol: q.sizeTol, redTol: q.redTol, similar: q.similar, draw: q.draw, op: q.op, card: q.card
       });
       var matched2 = allParts.filter(function (p) { return partMatch(p, q2); });
       var runs2 = groupRuns(matched2), sum2 = summarize(runs2);
@@ -413,7 +409,7 @@
   function queryText(q) {
     if (!q) return "All past runs";
     return [
-      q.card && "card " + q.card, q.partNo && "part " + q.partNo, q.grade && "grade " + q.grade,
+      q.card && "card " + q.card, q.grade && "grade " + q.grade,
       q.start && "from " + q.start, q.finish && "to " + q.finish, q.twoPass && q.finish2 && "then " + q.finish2,
       q.red != null && q.red !== "" && !isNaN(q.red) && q.red + "% RA",
       q.draw && "Draw " + q.draw, q.op && q.op, (q.conds || []).join(" + ")
@@ -473,7 +469,7 @@
     return {
       grade: $("sch-grade").value, conds: conds, start: $("sch-start").value, finish: $("sch-finish").value, red: $("sch-red").value,
       sizeTol: $("sch-stol").value, redTol: $("sch-rtol").value, similar: !!similar,
-      draw: $("sch-draw").value, op: $("sch-op").value, card: $("sch-card").value, partNo: $("sch-part").value,
+      draw: $("sch-draw").value, op: $("sch-op").value, card: $("sch-card").value,
       twoPass: two, finish2: two ? $("sch-finish2").value : ""
     };
   }
@@ -501,8 +497,7 @@
     var opOpts = [["", "Any operator"]].concat(ops.map(function (n) { return [n, n]; }));
     host.innerHTML = '<div class="sch-screen"><h3 class="vw-title" style="margin-top:16px">SCHEDULER LOOKUP</h3>' +
       '<p class="sch-sub">Look up how matching jobs actually ran. Every search box is optional. Area reduction is worked out from start and finish when both are filled. Mixed-job logs split run hours by footage when every coil row has a round finish size. Results are recorded history; the calculator below uses those same runs.</p>' +
-      '<div class="row2">' + fld("Card #", "sch-card", "", 'placeholder="336000"') +
-      fld("Part #", "sch-part", "", 'placeholder="A-1042"') + "</div>" +
+      fld("Card #", "sch-card", "", 'placeholder="336000"') +
       '<div class="row2">' + fld("Grade", "sch-grade", "", 'placeholder="10B21" autocapitalize="characters" style="text-transform:uppercase"') +
       fld("Area reduction %", "sch-red", "", 'inputmode="decimal" placeholder="36"') + "</div>" +
       '<div class="row2">' + fld("Start size (in)", "sch-start", "", 'inputmode="decimal" placeholder=".750"') +
@@ -531,14 +526,14 @@
     $("sch-go").onclick = function () { runSearch(false); };
     $("sch-sim").onclick = function () { runSearch(true); };
     host.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && e.target.tagName === "INPUT" && /^(sch-card|sch-part|sch-grade|sch-red|sch-start|sch-finish|sch-finish2|sch-stol|sch-rtol)$/.test(e.target.id)) {
+      if (e.key === "Enter" && e.target.tagName === "INPUT" && /^(sch-card|sch-grade|sch-red|sch-start|sch-finish|sch-finish2|sch-stol|sch-rtol)$/.test(e.target.id)) {
         e.preventDefault(); runSearch(false);
       }
     });
     paintSaved();
   }
   function runCard(r) {
-    var spec = [r.finish != null ? fmtSize(r.finish) : "", r.grade || "", r.start != null ? "from " + fmtSize(r.start) : "", r.reduction != null ? r.reduction + "% RA" : "", (r.tags || []).join(" + "), r.card ? "card " + r.card : "", r.partNo ? "part " + r.partNo : ""].filter(Boolean).join(" \u00b7 ");
+    var spec = [r.finish != null ? fmtSize(r.finish) : "", r.grade || "", r.start != null ? "from " + fmtSize(r.start) : "", r.reduction != null ? r.reduction + "% RA" : "", (r.tags || []).join(" + "), r.card ? "card " + r.card : ""].filter(Boolean).join(" \u00b7 ");
     return '<div class="logcard" data-logs="' + esc(r.log_id) + '"><div class="lc1"><b>' + esc(C.day(r.date, true)) +
       '</b><span>' + esc(r.machine) + "</span></div><div class=\"lc2\"><span class=\"tag\">" + esc(r.op) + "</span>" +
       (r.mixed ? '<span class="sch-mixed">MIXED</span>' : "") + "</div>" +
