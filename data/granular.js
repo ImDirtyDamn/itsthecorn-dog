@@ -242,6 +242,25 @@
 
   /* ================= UI ================= */
   function esc(s) { return C.esc(s); }
+  function isPack(k) { return k === "pack" || k === "packs"; }
+  function packHtml(v) {
+    if (v === null || v === undefined || v === "" || v === "\u2013" || v === UNK || v === NONE) return esc(v == null || v === "" ? "\u2013" : v);
+    if (root.Fields && root.Fields.packViewList && String(v).indexOf(";") >= 0) return root.Fields.packViewList(String(v).split(/\s*;\s*/));
+    if (root.Fields && root.Fields.packView) return root.Fields.packView(v);
+    return esc(v);
+  }
+  function packSpell(v) { return root.Fields && root.Fields.packSpellText ? root.Fields.packSpellText(v) : v; }
+  function packCell(raw, shown) {
+    if (Array.isArray(raw)) {
+      var a = raw.filter(function (x) { return x && x !== UNK && x !== NONE; });
+      if (!a.length) return esc(shown);
+      return root.Fields && root.Fields.packViewList ? root.Fields.packViewList(a) : esc(shown);
+    }
+    if (typeof raw === "string" && raw.indexOf(";") >= 0) {
+      return root.Fields && root.Fields.packViewList ? root.Fields.packViewList(raw.split(/\s*;\s*/)) : esc(shown);
+    }
+    return packHtml(shown);
+  }
   function $(id) { return document.getElementById(id); }
   function info(t) { return '<details class="info"><summary aria-label="How this is counted">\u24d8</summary><p>' + t + '</p></details>'; }
   function fShort(b, k) {
@@ -283,7 +302,7 @@
     h += '<div class="tblwrap gtw"><table class="tbl gtbl"><thead><tr>' + M.head.map(function (c, j) {
       var s = b.sort && b.sort.k === c.k ? (b.sort.dir > 0 ? " \u25b2" : " \u25bc") : "", fk = c.k.indexOf("a:") === 0 ? "" : c.k;
       return '<th' + (j === 0 ? ' class="l"' : "") + '><button type="button" data-act="sort" data-k="' + c.k + '">' + esc(c.l) + s + '</button>' + (fk ? '<button type="button" class="gth-f' + (isOn(b.f[fk]) ? " on" : "") + '" data-act="sheet" data-k="' + fk + '" aria-label="Filter ' + esc(c.l) + '">\u25be</button>' : "") + '</th>'; }).join("") + '</tr></thead><tbody>' +
-      (M.rows.length ? M.rows.slice(0, sh).map(function (r, ri) { return '<tr' + lgs(M.ids[ri]) + '>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join("") + '</tr>'; }).join("") : '<tr><td colspan="' + M.head.length + '" class="muted">No rows match these filters.</td></tr>') +
+      (M.rows.length ? M.rows.slice(0, sh).map(function (r, ri) { return '<tr' + lgs(M.ids[ri]) + '>' + r.map(function (v, j) { var pk = M.head[j] && isPack(M.head[j].k), raw = M.raw[ri] ? M.raw[ri][j] : v; return '<td' + (pk ? ' class="packc"' : "") + '>' + (pk ? packCell(raw, v) : esc(v)) + '</td>'; }).join("") + '</tr>'; }).join("") : '<tr><td colspan="' + M.head.length + '" class="muted">No rows match these filters.</td></tr>') +
       (M.rows.length ? '<tr class="tot">' + M.total.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join("") + '</tr>' : "") + '</tbody></table></div>';
     if (M.rows.length > sh) h += '<p class="muted gnote">Showing the first ' + sh + ' of ' + M.rows.length + ' rows. EXPORT CSV has them all, or group the rows.</p>';
     // chart
@@ -369,7 +388,7 @@
       sheetState.keys = keys;
       h += '<input class="in" id="gshq" placeholder="Search, e.g. ' + esc(keys[0] && keys[0] !== UNK ? keyShow(f, keys[0]) : "Grease") + '" autocomplete="off">' +
         '<div class="gbtns"><button type="button" id="gshall" class="ghost">SELECT ALL</button><button type="button" id="gshnone" class="ghost">SELECT NONE</button></div>' +
-        '<div class="gshl" id="gshl">' + keys.map(function (v) { return '<label data-v="' + esc(v) + '"><input type="checkbox" value="' + esc(v) + '"' + (fl.x.indexOf(v) < 0 ? " checked" : "") + '> <span>' + esc(keyShow(f, v)) + '</span><i>' + cnt[v] + '</i></label>'; }).join("") + '</div>' +
+        '<div class="gshl" id="gshl">' + keys.map(function (v) { return '<label data-v="' + esc(v) + '"><input type="checkbox" value="' + esc(v) + '"' + (fl.x.indexOf(v) < 0 ? " checked" : "") + '> <span>' + (isPack(k) && v !== UNK && v !== NONE ? packHtml(keyShow(f, v)) : esc(keyShow(f, v))) + '</span><i>' + cnt[v] + '</i></label>'; }).join("") + '</div>' +
         (f.t === "multi" ? '<p class="muted gnote">A row with several values is left out when any of them is unticked.</p>' : "");
     } else {
       var hint = { size: ".375", pct: "10", lbs: "4000", hrs: "8", coils: "2", int: f.k === "card" ? "336000" : "18", rate: "2500", min: "30" }[f.f || "lbs"];
@@ -442,7 +461,7 @@
     var rs = rowsOf(b), W = Math.max(el.clientWidth || 320, 260), xk = chartX(b), yk = chartY(b), sk = ty === "pie" ? "" : (b.chart.s && FB[b.chart.s] && FB[b.chart.s].lv.indexOf(b.lv) >= 0 ? b.chart.s : "");
     if (!rs.length) { el.innerHTML = '<div class="msg">Nothing to chart: no rows match.</div>'; return; }
     var svg = '<svg class="chart" width="' + W + '" height="__H__" viewBox="0 0 ' + W + ' __H__" role="img" aria-label="Chart">', H = 0, g = "";
-    var leg = function (names) { return names.length > 1 || sk ? '<div class="legend gleg">' + names.map(function (s, i) { return '<span><i style="background:' + PAL[i % PAL.length] + '"></i>' + esc(s) + '</span>'; }).join("") + '</div>' : ""; };
+    var leg = function (names) { return names.length > 1 || sk ? '<div class="legend gleg">' + names.map(function (s, i) { return '<span><i style="background:' + PAL[i % PAL.length] + '"></i>' + (sk && isPack(sk) ? packHtml(s) : esc(s)) + '</span>'; }).join("") + '</div>' : ""; };
     if (ty === "scatter") {
       var fx = FB[xk], fy = FB[yk], ser = sk ? [] : [""];
       var pts = rs.filter(function (r) { return r[xk] !== null && r[xk] !== undefined && r[yk] !== null && r[yk] !== undefined; }).map(function (r) { var s = sk ? keyShow(FB[sk], vals(r, FB[sk])[0]) : ""; if (ser.indexOf(s) < 0) ser.push(s); return { id: r.log_id, x: r[xk], y: r[yk], s: s, t: show(fx, r[xk]) + ", " + show(fy, r[yk]) + (r.op ? " \u00b7 " + r.op : "") + (r.date ? " \u00b7 " + C.day(r.date, true) : "") }; });
@@ -462,25 +481,27 @@
     gs.forEach(function (q) { var c = q.keys[0], s = sk ? q.keys[1] : ""; if (cats.indexOf(c) < 0) cats.push(c); if (sers.indexOf(s) < 0) sers.push(s); var ag0 = agg(q.rows); cell[c + "\u0001" + s] = ag0[yk]; cids[c + "\u0001" + s] = ag0.ids; });
     cats.sort(function (a, c) { return cmpKey(fxk, a, c); }); if (sk) sers.sort(function (a, c) { return cmpKey(FB[sk], a, c); });
     var labels = cats.map(function (c) { return keyShow(fxk, c); }), snames = sers.map(function (s) { return sk ? keyShow(FB[sk], s) : AGGS.filter(function (a) { return a[0] === yk; })[0][1]; });
+    var packX = isPack(xk), packS = sk && isPack(sk);
+    var tipLab = function (i, j) { var a = packX ? packSpell(labels[i]) : labels[i], b = sk ? (packS ? packSpell(snames[j]) : snames[j]) : ""; return a + (sk ? " \u00b7 " + b : ""); };
     var yl = (AGGS.filter(function (a) { return a[0] === yk; })[0] || [0, yk])[1];
     var val = function (c, s) { var v = cell[c + "\u0001" + s]; return v === null || v === undefined ? null : v; }, fy2 = function (v) { return v === null ? "\u2013" : FMT[AGF[yk]](v); };
     if (ty === "pie") {
       var it = cats.map(function (c, i) { return { l: labels[i], v: Math.max(val(c, "") || 0, 0), ids: cids[c + "\u0001"] }; }).filter(function (x) { return x.v > 0; }), tot = it.reduce(function (a, x) { return a + x.v; }, 0);
       if (!tot) { el.innerHTML = '<div class="msg">Nothing above zero to chart.</div>'; return; }
       var r0 = Math.min(W * 0.32, 110), cx = r0 + 6, cy = r0 + 6, a0 = -Math.PI / 2; H = r0 * 2 + 12;
-      it.forEach(function (x, i) { var a1 = a0 + x.v / tot * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0, col = PAL[i % PAL.length];
-        g += it.length === 1 ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + r0 + '" fill="' + col + '"' + tp(x.l + "\n" + yl + ": " + fy2(x.v) + " \u00b7 100% of the pie", AGG_WHY[yk], x.ids) + '></circle>' : '<path d="M' + cx + ',' + cy + ' L' + (cx + r0 * Math.cos(a0)).toFixed(1) + ',' + (cy + r0 * Math.sin(a0)).toFixed(1) + ' A' + r0 + ',' + r0 + ' 0 ' + big + ' 1 ' + (cx + r0 * Math.cos(a1)).toFixed(1) + ',' + (cy + r0 * Math.sin(a1)).toFixed(1) + ' Z" fill="' + col + '" stroke="#030a03" stroke-width="1.5"' + tp(x.l + "\n" + yl + ": " + fy2(x.v) + " \u00b7 " + Math.round(x.v / tot * 100) + "% of the pie", AGG_WHY[yk] + " The slice is this group\u2019s share of all groups shown.", x.ids) + '></path>'; a0 = a1; });
+      it.forEach(function (x, i) { var a1 = a0 + x.v / tot * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0, col = PAL[i % PAL.length], lab = packX ? packSpell(x.l) : x.l;
+        g += it.length === 1 ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + r0 + '" fill="' + col + '"' + tp(lab + "\n" + yl + ": " + fy2(x.v) + " \u00b7 100% of the pie", AGG_WHY[yk], x.ids) + '></circle>' : '<path d="M' + cx + ',' + cy + ' L' + (cx + r0 * Math.cos(a0)).toFixed(1) + ',' + (cy + r0 * Math.sin(a0)).toFixed(1) + ' A' + r0 + ',' + r0 + ' 0 ' + big + ' 1 ' + (cx + r0 * Math.cos(a1)).toFixed(1) + ',' + (cy + r0 * Math.sin(a1)).toFixed(1) + ' Z" fill="' + col + '" stroke="#030a03" stroke-width="1.5"' + tp(lab + "\n" + yl + ": " + fy2(x.v) + " \u00b7 " + Math.round(x.v / tot * 100) + "% of the pie", AGG_WHY[yk] + " The slice is this group\u2019s share of all groups shown.", x.ids) + '></path>'; a0 = a1; });
       var lx = cx * 2 + 14, cw = Math.max(Math.floor((W - lx) / 8), 6);
-      it.slice(0, Math.floor(H / 20)).forEach(function (x, i) { g += '<rect x="' + lx + '" y="' + (8 + i * 20) + '" width="10" height="10" fill="' + PAL[i % PAL.length] + '"/><text x="' + (lx + 15) + '" y="' + (17 + i * 20) + '" class="ax"><title>' + esc(x.l) + '</title>' + esc(short(x.l + " " + Math.round(x.v / tot * 100) + "%", cw)) + '</text>'; });
+      it.slice(0, Math.floor(H / 20)).forEach(function (x, i) { var lab = packX ? packSpell(x.l) : x.l; g += '<rect x="' + lx + '" y="' + (8 + i * 20) + '" width="10" height="10" fill="' + PAL[i % PAL.length] + '"/><text x="' + (lx + 15) + '" y="' + (17 + i * 20) + '" class="ax"' + (packX ? ' data-tip="' + esc(lab) + '"' : "") + '><title>' + esc(lab) + '</title>' + esc(short(x.l + " " + Math.round(x.v / tot * 100) + "%", cw)) + '</text>'; });
       el.innerHTML = svg.replace(/__H__/g, H) + g + '</svg>'; return;
     }
     if (ty === "hbar") {
       var rh = Math.max(16, 26 / Math.max(1, Math.min(sers.length, 3))) * sers.length + 8, lw = Math.min(Math.round(W * 0.34), 160), vw = 64, cwl = Math.floor(lw / 8);
       var mx = Math.max.apply(null, cats.map(function (c) { return Math.max.apply(null, sers.map(function (s) { return val(c, s) || 0; })); })) || 1; H = cats.length * rh + 4;
       var bh = (rh - 8) / sers.length;
-      cats.forEach(function (c, i) { var y = i * rh + 2; g += '<text x="0" y="' + (y + rh / 2 + 4) + '" class="bl"><title>' + esc(labels[i]) + '</title>' + esc(short(labels[i], cwl)) + '</text>';
+      cats.forEach(function (c, i) { var y = i * rh + 2, lab = packX ? packSpell(labels[i]) : labels[i]; g += '<text x="0" y="' + (y + rh / 2 + 4) + '" class="bl"' + (packX ? ' data-tip="' + esc(lab) + '"' : "") + '><title>' + esc(lab) + '</title>' + esc(short(labels[i], cwl)) + '</text>';
         sers.forEach(function (s, j) { var v = val(c, s) || 0, w = Math.max(v / mx * (W - lw - vw - 8), v ? 2 : 0), yy = y + 4 + j * bh;
-          g += '<rect x="' + lw + '" y="' + yy.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(bh - 2, 2).toFixed(1) + '" fill="' + PAL[j % PAL.length] + '"' + tp(labels[i] + (sk ? " \u00b7 " + snames[j] : "") + "\n" + yl + ": " + fy2(val(c, s)), AGG_WHY[yk], cids[c + "\u0001" + s]) + '></rect>' +
+          g += '<rect x="' + lw + '" y="' + yy.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(bh - 2, 2).toFixed(1) + '" fill="' + PAL[j % PAL.length] + '"' + tp(tipLab(i, j) + "\n" + yl + ": " + fy2(val(c, s)), AGG_WHY[yk], cids[c + "\u0001" + s]) + '></rect>' +
             (sers.length <= 3 ? '<text x="' + (lw + w + 5).toFixed(1) + '" y="' + (yy + bh / 2 + 3).toFixed(1) + '" class="ax">' + esc(fy2(val(c, s))) + '</text>' : ""); }); });
       el.innerHTML = svg.replace(/__H__/g, H) + g + '</svg>' + leg(snames); return;
     }
@@ -490,16 +511,16 @@
     var ymx = niceMax(Math.max.apply(null, tops) * 1.05), Yv = function (v) { return T2 + ph * (1 - v / ymx); };
     for (var k2 = 0; k2 <= 4; k2++) { var yy2 = ymx * k2 / 4; g += '<line x1="' + L2 + '" x2="' + (W - R2) + '" y1="' + Yv(yy2) + '" y2="' + Yv(yy2) + '" class="grid"/><text x="' + (L2 - 5) + '" y="' + (Yv(yy2) + 4) + '" text-anchor="end" class="ax">' + yF(yy2) + '</text>'; }
     var step = pw / Math.max(nC, 1), every = Math.ceil(nC / Math.max(1, Math.floor(pw / 46))), cwv = Math.max(Math.floor(step * every / 7), 3);
-    cats.forEach(function (c, i) { if (i % every) return; var xc = L2 + step * (i + 0.5); g += '<text x="' + xc.toFixed(1) + '" y="' + (H - B2 + 14) + '" text-anchor="middle" class="ax"><title>' + esc(labels[i]) + '</title>' + esc(short(labels[i], cwv)) + '</text>'; });
+    cats.forEach(function (c, i) { if (i % every) return; var xc = L2 + step * (i + 0.5), lab = packX ? packSpell(labels[i]) : labels[i]; g += '<text x="' + xc.toFixed(1) + '" y="' + (H - B2 + 14) + '" text-anchor="middle" class="ax"' + (packX ? ' data-tip="' + esc(lab) + '"' : "") + '><title>' + esc(lab) + '</title>' + esc(short(labels[i], cwv)) + '</text>'; });
     if (ty === "line") {
-      sers.forEach(function (s, j) { var p = cats.map(function (c, i) { var v = val(c, s); return v === null ? null : [L2 + step * (i + 0.5), Yv(v), labels[i] + (sk ? " \u00b7 " + snames[j] : "") + "\n" + yl + ": " + fy2(v), cids[c + "\u0001" + s]]; }).filter(Boolean);
+      sers.forEach(function (s, j) { var p = cats.map(function (c, i) { var v = val(c, s); return v === null ? null : [L2 + step * (i + 0.5), Yv(v), tipLab(i, j) + "\n" + yl + ": " + fy2(v), cids[c + "\u0001" + s]]; }).filter(Boolean);
         if (p.length > 1) g += '<polyline fill="none" stroke="' + PAL[j % PAL.length] + '" stroke-width="2.5" points="' + p.map(function (q) { return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join(" ") + '"/>';
         p.forEach(function (q) { g += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="4" fill="' + PAL[j % PAL.length] + '"' + tp(q[2], AGG_WHY[yk], q[3]) + '></circle>'; }); });
     } else {
       var bw = step * 0.78, nS = ty === "stack" ? 1 : sers.length;
       cats.forEach(function (c, i) { var x0b = L2 + step * i + (step - bw) / 2, acc = 0;
         sers.forEach(function (s, j) { var v = Math.max(val(c, s) || 0, 0); if (!v) return; var w = bw / nS, x = ty === "stack" ? x0b : x0b + j * w, yb = ty === "stack" ? Yv(acc + v) : Yv(v), hb = ty === "stack" ? Yv(acc) - Yv(acc + v) : Yv(0) - Yv(v); acc += v;
-          g += '<rect x="' + x.toFixed(1) + '" y="' + yb.toFixed(1) + '" width="' + Math.max(w - (nS > 1 ? 1 : 0), 1).toFixed(1) + '" height="' + Math.max(hb, 0).toFixed(1) + '" fill="' + PAL[j % PAL.length] + '"' + tp(labels[i] + (sk ? " \u00b7 " + snames[j] : "") + "\n" + yl + ": " + fy2(val(c, s)), AGG_WHY[yk], cids[c + "\u0001" + s]) + '></rect>'; });
+          g += '<rect x="' + x.toFixed(1) + '" y="' + yb.toFixed(1) + '" width="' + Math.max(w - (nS > 1 ? 1 : 0), 1).toFixed(1) + '" height="' + Math.max(hb, 0).toFixed(1) + '" fill="' + PAL[j % PAL.length] + '"' + tp(tipLab(i, j) + "\n" + yl + ": " + fy2(val(c, s)), AGG_WHY[yk], cids[c + "\u0001" + s]) + '></rect>'; });
         if (nC <= 12 && (ty === "stack" || nS === 1)) g += '<text x="' + (x0b + bw / 2).toFixed(1) + '" y="' + (Yv(tops[i]) - 4).toFixed(1) + '" text-anchor="middle" class="ax">' + esc(yF(tops[i])) + '</text>'; });
     }
     el.innerHTML = svg.replace(/__H__/g, H) + g + '</svg>' + leg(snames);

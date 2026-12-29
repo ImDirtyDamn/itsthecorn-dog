@@ -207,6 +207,13 @@ input.in.color{padding:4px;height:3.25rem}
 .facl li{line-height:1.45}
 .daynotes{white-space:pre-wrap;color:var(--white);font-size:16px;line-height:1.45;background:#000;border:1px solid var(--fg-faint);padding:10px 12px;margin:4px 0}
 .cells .wide{grid-column:1/-1}
+/* packaging: short form on screen, ellipsis when the cell is tight; hover/tap shows the spelled-out text */
+.packv{display:inline-block;max-width:min(100%,42vw);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;cursor:help}
+.tbl td.packc,.tbl th.packc{max-width:min(46vw,240px);overflow:hidden}
+.tbl td:first-child .packv,.tbl.fac td:first-child .packv,.tbl td.packc .packv{max-width:min(100%,42vw)}
+.cells b .packv{max-width:100%}
+.fchips button .packv,.gchip .packv,.gshl label span .packv{max-width:min(70vw,220px)}
+.cells b:has(.packv){display:block;min-width:0;overflow:hidden}
 .lc3.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .lc3.four b{font-size:16px}
 /* revisit / edit a log */
@@ -268,7 +275,7 @@ details.gcols>summary span{color:var(--fg-dim);font-weight:normal;font-size:12px
 .gsh-h button{min-height:44px;font-size:13px;padding:6px 12px}
 .gshl{display:flex;flex-direction:column;max-height:46vh;overflow:auto;border:1px solid var(--fg-faint)}
 .gshl label{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 10px;border-bottom:1px solid var(--fg-faint);color:var(--white);cursor:pointer}
-.gshl label span{flex:1;min-width:0;overflow-wrap:anywhere}.gshl label i{font-style:normal;color:var(--fg-dim);font-size:13px}
+.gshl label span{flex:1;min-width:0;overflow-wrap:anywhere}.gshl label span:has(.packv){overflow:hidden;overflow-wrap:normal}.gshl label span .packv{max-width:100%}.gshl label i{font-style:normal;color:var(--fg-dim);font-size:13px}
 .gshl label[hidden]{display:none}
 @media (min-width:700px){ .grow2{grid-template-columns:repeat(2,minmax(0,1fr))} .grow4{grid-template-columns:repeat(4,minmax(0,1fr))} .grow4 .field:first-child{grid-column:auto}
   .gclist{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px} .gbtns button{flex:0 1 auto;padding:6px 16px}
@@ -399,7 +406,10 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   .stat b,h1{text-shadow:none}
   .stat,.panel,.tblwrap,.ovbar{break-inside:avoid}
   .tblwrap{overflow:visible}
-  .tbl th:first-child,.tbl td:first-child{position:static}
+  .tbl th:first-child,.tbl td:first-child{position:static;max-width:none;overflow:visible}
+  .packv,.tbl td:first-child .packv,.tbl.fac td:first-child .packv,.tbl td.packc .packv,.cells b .packv,.fchips button .packv,.gchip .packv,.gshl label span .packv{max-width:none;overflow:visible;text-overflow:clip;white-space:normal}
+  .tbl td.packc,.tbl th.packc{max-width:none;overflow:visible}
+  .cells b:has(.packv){overflow:visible}
   .meter{border-color:#999}.meter span{background:#0a5a22!important}
   svg.chart .ax{fill:#444}svg.chart .grid{stroke:#ddd}
   .stats.ovstats{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -482,12 +492,12 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   <div class="btns"><button id="cno" type="button" class="big">CANCEL</button><button id="cyes" type="button" class="big warn">DELETE</button></div></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="config.js"></script>
-<script src="hover.js?v=8"></script>
-<script src="analyze.js?v=14"></script>
-<script src="granular.js?v=4"></script>
+<script src="hover.js?v=9"></script>
+<script src="analyze.js?v=16"></script>
+<script src="granular.js?v=5"></script>
 <script src="lookup.js?v=6"></script>
-<script src="fields.js?v=4"></script>
-<script src="report.js?v=12"></script>
+<script src="fields.js?v=7"></script>
+<script src="report.js?v=13"></script>
 <script src="overview.js?v=7"></script>
 <script src="views.js?v=6"></script>
 <script>
@@ -537,7 +547,10 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
       if (opts.raw && r.ok) return r;
       return r.json().catch(function () { return { ok: false, error: "Server said " + r.status }; }).then(function (j) {
         if (!r.ok || !j.ok) throw new Error(j.error || ("Server said " + r.status));
-        if (!opts.method && /^\/(analyze|logs)/.test(path)) RAW[path] = j;
+        if (!opts.method && /^\/(analyze|logs)/.test(path)) {
+          if (window.Fields && Fields.fillGoalFallbacks) Fields.fillGoalFallbacks(j);
+          RAW[path] = j;
+        }
         return viewOf(path, j);
       });
     });
@@ -621,6 +634,7 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
       var keep = gone.length ? j.logs.filter(function (l) { return !Excl.has(l.id); }) : j.logs;
       if (window.Excl) j.logs.forEach(function (l) { Excl.filter({ logs: [l] }); });
       logs = append ? logs.concat(keep) : keep; summary = j.summary; operators = j.operators || []; hasMore = j.logs.length === PAGE;
+      if (!hasMore && window.Fields && Fields.recomputeLogSummary) summary = Fields.recomputeLogSummary(logs);
       renderList();
       if (SQ.q) runSearch(SQ.q, SQ.f);
     }).catch(function (e) {
@@ -766,8 +780,11 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
   function trim(v) { return String(v == null ? "" : v).replace(/^\s+|\s+$/g, ""); }
   var PACKS = ["Furnace work", "Full coil, 4 steel bands", "Full coil, nylon", "Full coil, off carrier", "1/2 cut, nylon", "1/2 cut, 4 steel bands",
     "Cut in thirds, 4 steel bands", "No banding", "Mac Fogg", "Mac Fogg + a belly", "Other"];
-  // packaging as written on the coil; "Other" carries what the operator typed
-  function packText(c) { var p = c.packaging || ""; return p === "Other" && c.packaging_other ? "Other: " + c.packaging_other : p; }
+  // packaging in the short display form; custom Other text stays as typed, without the "Other: " prefix
+  function packText(c) {
+    if (window.Fields && Fields.packAbbrevStored) return Fields.packAbbrevStored(c.packaging, c.packaging_other);
+    var p = c.packaging || ""; return p === "Other" && c.packaging_other ? c.packaging_other : p;
+  }
   function needsCoils(f) { return ["all", "coil", "card", "wo", "packaging", "customer", "size", "split", "problems"].indexOf(f) >= 0; }
   // the text of one field of one shift (j = the opened shift, when it was needed)
   function fieldText(f, l, j) {
@@ -926,12 +943,12 @@ details.vw-det>summary b{color:var(--white)}details.vw-det>summary span{color:va
       if (c.compound || c.package) cells.push(["Draw Compound", c.compound], ["Package", c.package], ["", ""]);
       var spl = /(^|,)\s*Cut in half\s*(,|$)/i.test(c.tags || "") || c.coils_text === "1/2" ? "Cut in half" : /(^|,)\s*Thirds\s*(,|$)/i.test(c.tags || "") || c.coils_text === "1/3" ? "Thirds" : "";
       if (spl) cells.push(["Coil split", spl]);
-      if (c.packaging) cells.push(["Packaging", packText(c), "wide"]);
+      if (c.packaging) cells.push(["Packaging", packText(c), "wide", 1]);
       if (c.customer_code) cells.push(["Customer code", c.customer_code]);
       if (c.part || c.tags || c.note) cells.push(["Part # (old)", c.part, "wide"], ["Run conditions", c.tags ? String(c.tags).split(",").join(" + ") : "", "wide"], ["Note", c.note, "wide"]);
       // tracker coils never have the paper-card fields: show only what's filled in
       if (tracker) cells = cells.filter(function (x) { return x[0] && x[1] !== null && x[1] !== undefined && x[1] !== "" && x[1] !== "\u2013"; });
-      h += '<div class="svrow"><div class="cells">' + cells.map(function (x) { return '<div' + (x[2] ? ' class="' + x[2] + '"' : "") + '><i>' + esc(x[0]) + '</i><b>' + esc(x[1] === null || x[1] === undefined || x[1] === "" ? (x[0] ? "\u2013" : "") : x[1]) + '</b></div>'; }).join("") + '</div></div>';
+      h += '<div class="svrow"><div class="cells">' + cells.map(function (x) { var v = x[1] === null || x[1] === undefined || x[1] === "" ? (x[0] ? "\u2013" : "") : x[1]; return '<div' + (x[2] ? ' class="' + x[2] + '"' : "") + '><i>' + esc(x[0]) + '</i><b>' + (x[3] && window.Fields && Fields.packView ? Fields.packView(v) : esc(v)) + '</b></div>'; }).join("") + '</div></div>';
     });
     h += '<h3>Breaks</h3>' + (j.breaks.length ? '<ul class="list">' + j.breaks.map(function (b) { return '<li>' + esc((b.start ? clock12(b.start) + " \u00b7 " : "") + n0(b.minutes) + " min") + '</li>'; }).join("") + '</ul>' : '<p class="muted">None</p>');
     h += '<h3' + (L.goal_met === 0 ? ' class="bad"' : "") + '>Downtime and problems</h3>';

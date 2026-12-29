@@ -280,7 +280,7 @@
     });
     var packs = {}, custs = {};
     (A.coils || []).forEach(function (c) {
-      var pl = c.packaging === "Other" && c.packaging_other ? "Other: " + c.packaging_other : c.packaging || "Not written", cl = c.customer_code ? String(c.customer_code).toUpperCase() : "Not written";
+      var pl = (root.Fields && root.Fields.packAbbrevStored ? root.Fields.packAbbrevStored(c.packaging, c.packaging_other) : (c.packaging === "Other" && c.packaging_other ? c.packaging_other : c.packaging)) || "Not written", cl = c.customer_code ? String(c.customer_code).toUpperCase() : "Not written";
       [[packs, pl], [custs, cl]].forEach(function (g) { var x = g[0][g[1]] || (g[0][g[1]] = { label: g[1], lbs: 0, coils: 0, ids: {} }); x.ids[c.log_id] = 1; x.lbs += num(c.weight); x.coils += coilsOf(c); });
     });
     (A.coils || []).forEach(function (c) {

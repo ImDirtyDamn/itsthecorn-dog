@@ -188,7 +188,8 @@
   .clock { color: var(--white); font-size: 1.1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .phase { margin: 1rem 0 1.5rem; padding: 0.5rem 0.75rem; background: var(--panel); color: var(--fg); font-size: 0.9rem; letter-spacing: 0.05em; }
   .phase.amber { color: var(--amber); }
-  .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+  .hero .lbl { display: block; overflow-wrap: anywhere; line-height: 1.2; }
   .coil-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.35rem 0.7rem; margin: 0 0 0.6rem; padding-bottom: 0.5rem; border-bottom: 1px dashed var(--fg-faint); }
   .coil-line b { font-size: clamp(1.6rem, 7vw, 2.4rem); font-weight: 700; line-height: 1.05; color: var(--white); font-variant-numeric: tabular-nums; }
   .coil-line .unit { flex-basis: 100%; }
@@ -198,7 +199,8 @@
   .bar { position: relative; height: 10px; background: var(--fg-faint); margin: 1.25rem 0 0.4rem; }
   .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--fg); width: 0; }
   .bar .mark { position: absolute; top: -5px; bottom: -5px; width: 3px; background: var(--amber); left: 0; margin-left: -1px; }
-  .legend { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; color: var(--fg-dim); }
+  .legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.35rem 0.5rem; font-size: 0.85rem; color: var(--fg-dim); }
+  .legend > span { min-width: 0; overflow-wrap: anywhere; }
   .block { margin-top: 2rem; }
   .block > .lbl { display: block; margin-bottom: 0.6rem; }
   .delta { font-size: 2.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -217,7 +219,9 @@
   .mc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.75rem; }
   .mc-name { color: var(--white); font-weight: 700; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .mc-rate { color: var(--fg-dim); font-size: 0.85rem; white-space: nowrap; }
-  .mc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.9rem; }
+  .mc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-bottom: 0.9rem; }
+  .mc-stats > div { min-width: 0; }
+  .mc-stats .lbl { display: block; overflow-wrap: anywhere; line-height: 1.2; letter-spacing: 0.06em; }
   .mc-stats b { display: block; color: var(--white); font-size: 1.2rem; font-variant-numeric: tabular-nums; margin-top: 0.15rem; }
   .mc-log { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
   .mc-log .in::placeholder { font-size: 0.85em; }
@@ -422,8 +426,8 @@
   .wz-warn .btn { width: 100%; min-height: 3rem; }
   .v-simple .simple { display: block; }
   .s-race { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-top: 1rem; }
-  .s-race .s-n { padding: 0.5rem 0.45rem; min-height: 5.5rem; min-width: 0; overflow: hidden; }
-  .s-race .s-n .lbl { white-space: nowrap; font-size: clamp(0.62rem, 2.75vw, 0.8125rem); letter-spacing: 0.06em; max-width: 100%; overflow: hidden; text-overflow: clip; }
+  .s-race .s-n { padding: 0.5rem 0.45rem; min-height: 6.35rem; min-width: 0; overflow: hidden; }
+  .s-race .s-n .lbl { white-space: normal; font-size: clamp(0.58rem, 2.45vw, 0.75rem); letter-spacing: 0.03em; line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
   .s-race .s-n b { white-space: nowrap; max-width: 100%; }
   .s-race .s-n b { font-size: clamp(1.75rem, 8vw, 3.8rem); }
   .s-n { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; background: none; border: 1px solid var(--fg-faint); padding: 0.6rem 0.7rem; cursor: pointer; text-align: left; min-height: 6rem; color: var(--white); }
@@ -472,7 +476,7 @@
   .sheet-box { width: 100%; max-width: 40rem; max-height: 88vh; max-height: 88svh; overflow-y: auto; background: var(--panel); border: 2px solid var(--fg-dim); border-bottom: 0;
                padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   @media (min-width: 700px) { html:not(.fit) .sheet { align-items: center; } html:not(.fit) .sheet-box { border-bottom: 2px solid var(--fg-dim); } }
-  .sheet-title { margin: 0 0 0.75rem; color: var(--amber); font-size: 1rem; letter-spacing: 0.14em; }
+  .sheet-title { margin: 0 0 0.75rem; color: var(--amber); font-size: 1rem; letter-spacing: 0.14em; overflow-wrap: anywhere; line-height: 1.3; }
   .sheet-close { width: 100%; min-height: 3.5rem; font-size: 1.15rem; margin-top: 1rem; }
   .sh-big { font-size: 2.2rem; font-weight: 700; color: var(--white); font-variant-numeric: tabular-nums; line-height: 1.1; margin: 0.2rem 0 0.6rem; }
   .sh-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.1rem 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid var(--fg-faint); font-size: 0.95rem; }
@@ -872,10 +876,10 @@
       <div class="s-race">
         <div class="s-n" id="s-coils-btn"><span class="lbl">Coils ran</span><b class="glow" id="s-coils">0</b></div>
         <div class="s-n" id="s-ran-btn"><span class="lbl">Lbs ran</span><b class="glow" id="s-ran">0</b></div>
-        <div class="s-n pc" id="s-pc-btn"><span class="lbl">Pace car</span><b class="glow" id="s-pc">0</b></div>
+        <div class="s-n pc" id="s-pc-btn"><span class="lbl">Master Draw Block</span><b class="glow" id="s-pc">0</b></div>
       </div>
       <div class="bar s-bar" aria-hidden="true"><div class="fill" id="s-fill"></div><div class="mark" id="s-mark"></div></div>
-      <div class="legend s-legend"><span>Bar = lbs ran · <i class="s-key"></i> pace car</span><span id="s-target"></span></div>
+      <div class="legend s-legend"><span>Bar = lbs ran · <i class="s-key"></i> Master Draw Block</span><span id="s-target"></span></div>
       <div class="s-status" id="s-status" role="status">-</div>
     </section>
       <div class="nt-jcw nt-keep" id="nt-jcw">
@@ -907,7 +911,7 @@
         <div class="big glow" id="d-ran">0</div>
       </div>
       <div>
-        <div class="lbl">Pace car</div>
+        <div class="lbl">Master Draw Block</div>
         <div class="big pc glow" id="d-pc">0</div>
         <div class="unit">lbs you should have by now</div>
       </div>
@@ -1343,6 +1347,15 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   var FORM_SHEETS = { details: 1, notes: 1 };
   var INBOX_KEY = "drawRateInboxV1";   // calculator -> tracker hand-off (SEND TO TRACKER)   // sheets that are typed into: drawn once, not on every tick
   var MAX_MACHINES = 6, DEFAULT_RATE = 2800, MAX_DRAW = 9;
+  function defaultNeedRate(draw) {
+    if (window.Fields && Fields.needRateForDraw) return Fields.needRateForDraw(draw);
+    return DEFAULT_RATE;
+  }
+  function upgradeRememberedRate(m) {
+    var draw = validDraw(m.draw), rate = num(m.needRate), specific = defaultNeedRate(draw);
+    if (draw && rate === DEFAULT_RATE && specific !== DEFAULT_RATE) m.needRate = specific;
+    return m;
+  }
   function validDraw(v) { v = Number(v); return v >= 1 && v <= MAX_DRAW && v % 1 === 0 ? v : null; }
   function drawName(n, nick) { nick = String(nick || "").replace(/^\s+|\s+$/g, ""); return ("Draw " + n + (nick ? " (" + nick + ")" : "")).slice(0, 40); }
   // nickname shown in setup for a machine saved before draw numbers were picked
@@ -1422,7 +1435,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
 
   /* ---------- state ---------- */
   function defaultMachine(i) {
-    return { id: uid("m"), slot: i + 1, name: "Draw " + (i + 1), needRate: DEFAULT_RATE, draw: i + 1, nick: "", timerStartedAt: null, timerAccumMs: 0 };
+    return { id: uid("m"), slot: i + 1, name: "Draw " + (i + 1), needRate: defaultNeedRate(i + 1), draw: i + 1, nick: "", timerStartedAt: null, timerAccumMs: 0 };
   }
   // fat-finger checks: one fixed range for every phone (Fields.COIL_LBS, shared with the calculator and photo
   // checks). Operators can't change it, and an old saved custom range is ignored.
@@ -1473,7 +1486,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     ["1/2 cut, 4 steel bands", "half"], ["Cut in thirds, 4 steel bands", "third"], ["No banding", ""], ["Mac Fogg", ""], ["Mac Fogg + a belly", ""], ["Other", ""]];
   function packOf(v) { var t = trim(str(v, 80)).toLowerCase(), r = ""; PACKS.forEach(function (x) { if (x[0].toLowerCase() === t) r = x[0]; }); return r; }
   function packSplit(v) { var r = ""; PACKS.forEach(function (x) { if (x[0] === v) r = x[1]; }); return r; }
-  function packText(pack, other) { return pack === "Other" ? (trim(other) ? "Other: " + trim(other) : "Other") : pack || ""; }
+  function packText(pack, other) {
+    if (window.Fields && Fields.packAbbrevStored) return Fields.packAbbrevStored(pack, other);
+    return pack === "Other" ? trim(other) : pack || "";
+  }
   function custOf(v) { return trim(str(v, 12)).replace(/\s+/g, "").toUpperCase(); }
   /* PACKAGING CHECKBOXES (Dec 9, 2026): the job card setup ends with a PACKAGING section of checkboxes, replacing the packaging menu.
      Stored on the card and on each coil as pkg = { bands, type, coil, add }:
@@ -1499,14 +1515,21 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     return o.bands || o.type || o.coil || o.add.length ? o : null;
   }
   function pkgCopy(v) { var p = pkgOf(v); return p ? { bands: p.bands, type: p.type, coil: p.coil, add: p.add.slice() } : null; }
-  // "3 bands \u00b7 Steel \u00b7 Cut in 1/2 \u00b7 Cardboard, Nylon + wire buckle"
+  // Display form: "3B · STL · 1/2 · CB, NWB". Checkbox labels on the job card stay spelled out.
   function pkgText(v) {
+    if (window.Fields && Fields.packFromPkg) return Fields.packFromPkg(v);
     var p = pkgOf(v); if (!p) return "";
-    return [p.bands === "furnace" ? "Furnace work" : p.bands === "belly" ? "4 bands plus a belly" : p.bands === "1" ? "1 band" : p.bands ? p.bands + " bands" : "", p.type,
-      p.coil ? PKG_COILS.filter(function (x) { return x[0] === p.coil; })[0][1] : "", p.add.join(", ")].filter(Boolean).join(" \u00b7 ");
+    return [p.bands === "furnace" ? "FURN" : p.bands === "belly" ? "4B+BELLY" : p.bands ? p.bands + "B" : "",
+      p.type === "Nylon" ? "NYL" : p.type === "Steel" ? "STL" : p.type === "None" ? "NONE" : "",
+      p.coil === "full" ? "FULL" : p.coil === "half" ? "1/2" : p.coil === "third" ? "1/3" : "",
+      p.add.map(function (a) { return a === "Cardboard" ? "CB" : a === "Sleeves" ? "SLV" : a === "Nylon + wire buckle" ? "NWB" : a; }).join(", ")].filter(Boolean).join(" \u00b7 ");
   }
-  // what a card or coil shows as its packaging: the checkboxes, else the old menu value
-  function packShown(d) { if (!d) return ""; return pkgText(d.pkg) || (d.pack ? packText(d.pack, d.packOther) : ""); }
+  // what a card or coil shows as its packaging: the checkboxes, else the old menu value, always abbreviated
+  function packShown(d) {
+    if (!d) return "";
+    if (window.Fields && Fields.packAbbrevDetail) return Fields.packAbbrevDetail(d);
+    return pkgText(d.pkg) || (d.pack ? packText(d.pack, d.packOther) : "");
+  }
   function pkgCoilSplit(p) { p = pkgOf(p); return p && p.coil === "half" ? "half" : p && p.coil === "third" ? "third" : ""; }
   // the coil count of a card or coil: the Coil checkboxes decide when one is picked; otherwise the old rules
   // (old packaging menu value, else the split saved before packaging existed)
@@ -1569,21 +1592,14 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var p = pk.get();
     return p ? { pkg: p, pack: "", packOther: "" } : { pkg: null, pack: "", packOther: "" };
   }
-  // "4+belly·Nylon·1/3 cut·Cardboard,Sleeves,Nylon+wire buckle" (58 characters at the most)
-  function pkgShort(v) {
-    var p = pkgOf(v); if (!p) return "";
-    return [p.bands === "furnace" ? "Furnace" : p.bands === "belly" ? "4+belly" : p.bands ? p.bands + (p.bands === "1" ? " band" : " bands") : "", p.type,
-      p.coil === "full" ? "Full" : p.coil === "half" ? "1/2 cut" : p.coil === "third" ? "1/3 cut" : "",
-      p.add.map(function (a) { return a.replace(/ \+ /g, "+"); }).join(",")].filter(Boolean).join("\u00b7");
-  }
-  // master log: the packaging checkboxes go as "Other" + their text, the way the master log keeps packaging it doesn't list,
-  // so the supervisor dashboard shows the text ("Other: 3 bands \u00b7 Steel \u00b7 Cut in 1/2"). Old menu values go as before.
+  // master log: always the abbreviated form, sent as Other + text so it fits the 60-character packaging field.
+  // Custom Other text is sent as typed. Old menu values are mapped to the same abbreviations.
   function mlPack(c) {
-    var t = pkgText(c && c.pkg);
-    if (t && t.length > 60) t = pkgShort(c.pkg);   // the master log keeps 60 characters here: the short form always fits
-    if (t) return { packaging: "Other", other: t.slice(0, 60) };
     var pk = packOf(c && c.pack);
-    return { packaging: pk, other: pk === "Other" ? str(c.packOther || "", 60) : "" };
+    if (pk === "Other") return { packaging: "Other", other: str(c.packOther || "", 60) };
+    var t = packShown(c);
+    if (t) return { packaging: "Other", other: t.slice(0, 60) };
+    return { packaging: "", other: "" };
   }
   // coil count after a coil edit with the packaging checkboxes
   function editSplit(pk, c) {
@@ -1739,7 +1755,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var r = num(m.needRate);
       var acc = num(m.timerAccumMs);
       return { id: id, slot: i + 1, name: (str(m.name, 40).replace(/^\s+|\s+$/g, "")) || "Machine " + (i + 1),
-        needRate: r > 0 && r < 1e6 ? r : DEFAULT_RATE,
+        needRate: r > 0 && r < 1e6 ? r : defaultNeedRate(validDraw(m.draw) || (i + 1)),
         draw: validDraw(m.draw), nick: str(m.nick, 20).replace(/^\s+|\s+$/g, ""),
         timerStartedAt: isIso(m.timerStartedAt) ? m.timerStartedAt : null,
         timerAccumMs: acc >= 0 ? acc : 0, off: cleanOff(m.off) };
@@ -1898,7 +1914,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       training: !!s.training, trainee: s.trainee || "", hasBander: !!s.hasBander, bander: s.bander || "",
       breakMode: s.breakMode, breakTotalMin: s.breakTotalMin,
       breaks: s.breaks.map(function (b) { return { id: b.id, start: b.start, minutes: b.minutes }; }),
-      machines: state.machines.map(function (m) { return { id: m.id, name: m.name, needRate: m.needRate, draw: machineDraw(m), nick: nickOf(m) }; }),
+      machines: state.machines.map(function (m) { return { id: m.id, name: m.name, needRate: m.needRate, draw: machineDraw(m), nick: nickOf(m), typedByDraw: {} }; }),
       off: (function () { var o = {}; state.machines.forEach(function (m) { o[m.id] = (m.off || []).map(function (x) { return { startAt: x.startAt, endAt: x.endAt }; }); }); return o; })(),
       targetLb: s.targetLb > 0 ? String(s.targetLb) : ""
     };
@@ -1916,7 +1932,11 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   }
 
   function openWizard(editing) {
-    wz = { step: 0, draft: draftFromState(), editing: editing };
+    var draft = draftFromState();
+    // New shift: a remembered 2800 on a draw that now has its own default becomes that default.
+    // EDIT SHIFT SETUP on a shift already in progress leaves the saved rates alone.
+    if (!editing) draft.machines.forEach(upgradeRememberedRate);
+    wz = { step: 0, draft: draft, editing: editing };
     $("dash").hidden = true; $("wizard").hidden = false; armGuard();
     renderWizard();
   }
@@ -1991,7 +2011,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
 
     if (step === "breaks") {
       title = "What are your breaks?";
-      help = "Breaks are not counted as run time, so the pace car pauses during them.";
+      help = "Breaks are not counted as run time, so the Master Draw Block pauses during them.";
       var seg = el("div", "seg");
       var bTot = el("button", "btn" + (d.breakMode !== "list" ? " on" : ""), "TOTAL MINUTES");
       var bList = el("button", "btn" + (d.breakMode === "list" ? " on" : ""), "LIST OF BREAKS");
@@ -2065,8 +2085,20 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         for (var k = 1; k <= MAX_DRAW; k++) { var o = el("option", null, "Draw " + k); o.value = String(k); ds.appendChild(o); }
         ds.value = m.draw ? String(m.draw) : "";
         var ri = input("number", "wz-mrate-" + i, m.needRate, { inputmode: "decimal", min: "1", step: "10" });
-        ds.addEventListener("change", function () { m.draw = validDraw(ds.value); setText($("wz-error"), ""); markTaken(); });
-        ri.addEventListener("input", function () { m.needRate = num(ri.value); });
+        ds.addEventListener("change", function () {
+          var next = validDraw(ds.value);
+          m.draw = next; setText($("wz-error"), ""); markTaken();
+          if (!next) return;
+          if (!m.typedByDraw) m.typedByDraw = {};
+          if (m.typedByDraw[next] != null) m.needRate = m.typedByDraw[next];
+          else m.needRate = defaultNeedRate(next);
+          ri.value = m.needRate;
+        });
+        ri.addEventListener("input", function () {
+          m.needRate = num(ri.value);
+          if (!m.typedByDraw) m.typedByDraw = {};
+          if (m.draw) m.typedByDraw[m.draw] = m.needRate;
+        });
         var row = el("div", "row2");
         row.appendChild(field("Machine " + (i + 1) + " draw #", ds));
         row.appendChild(field("Goal rate (lbs/hr)", ri));
@@ -2197,7 +2229,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     while (d.machines.length < n) {
       var used = {}; d.machines.forEach(function (m) { if (m.draw) used[m.draw] = true; });
       var nd = null; for (var k = 1; k <= MAX_DRAW; k++) if (!used[k]) { nd = k; break; }
-      d.machines.push({ id: null, name: nd ? "Draw " + nd : "", needRate: DEFAULT_RATE, draw: nd, nick: "" });
+      d.machines.push({ id: null, name: nd ? "Draw " + nd : "", needRate: nd ? defaultNeedRate(nd) : DEFAULT_RATE, draw: nd, nick: "", typedByDraw: {} });
     }
     if (d.machines.length > n) d.machines.length = n;
   }
@@ -2354,7 +2386,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       head.appendChild(nm); head.appendChild(rt); c.appendChild(head);
       var stats = el("div", "mc-stats");
       var mk = function (label) { var dv = el("div"); dv.appendChild(el("span", "lbl", label)); var b = el("b", null, "-"); dv.appendChild(b); stats.appendChild(dv); return b; };
-      var ran = mk("Ran"), pc = mk("Pace car"), dl = mk("Goal done");
+      var ran = mk("Ran"), pc = mk("Master Draw Block"), dl = mk("Goal done");
       c.appendChild(stats);
       var wl = el("label", "wt-lbl", "COIL WEIGHT (LBS)"); wl.setAttribute("for", "log-" + i); c.appendChild(wl);
       var log = el("div", "mc-log");
@@ -2617,7 +2649,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (r.phase === "invalid") { phase = "SHIFT SETUP INCOMPLETE · tap EDIT SHIFT SETUP"; phCls = "phase amber"; }
     else if (r.phase === "before") { phase = "SHIFT STARTS " + fmtClockDay(r.start, now) + " · in " + fmtDur(r.start - now); phCls = "phase amber"; }
     else if (r.phase === "after") { phase = "SHIFT OVER · final numbers"; phCls = "phase amber"; }
-    else if (r.onBreakUntil) { phase = "ON BREAK until " + fmtClock(r.onBreakUntil) + " · pace car paused"; phCls = "phase amber"; }
+    else if (r.onBreakUntil) { phase = "ON BREAK until " + fmtClock(r.onBreakUntil) + " · Master Draw Block paused"; phCls = "phase amber"; }
     else phase = "ON SHIFT · " + fmtDur(r.workedSoFarMs) + " worked · " + fmtDur(r.workedLeftMs) + " left";
     setText(ph, phase); setCls(ph, phCls);
     setText($("s-phase"), r.phase === "invalid" ? "SHIFT SETUP INCOMPLETE · tap MORE OPTIONS, then EDIT SHIFT SETUP" : phase); setCls($("s-phase"), phCls + " s-phase");
@@ -2648,7 +2680,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       setText($("d-delta-lbs"), dst.a);
       setText($("d-delta-pct"), dst.b || "");
       setCls($("d-delta"), "delta glow " + dst.cls);
-      setText($("d-delta-note"), "Ahead or behind the pace car (where you should be by now). Goal done = lbs made ÷ the day goal.");
+      setText($("d-delta-note"), "Ahead or behind the Master Draw Block (where you should be by now). Goal done = lbs made ÷ the day goal.");
     }
 
     // projection
@@ -2687,7 +2719,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       else if (r.phase === "after") note = r.targetHit ? "Shift over. Target made." : "Shift over.";
       else if (r.pace == null) note = "Projection starts after 10 minutes worked (" + fmtDur(r.paceWaitMs) + " to go).";
       else if (r.pace === 0) note = "No lbs logged yet. Log a coil to see a projection.";
-      else if (r.onBreakUntil) note = "On break: the clock and pace car are paused.";
+      else if (r.onBreakUntil) note = "On break: the clock and Master Draw Block are paused.";
     }
     setText($("p-note"), note);
 
@@ -3049,12 +3081,12 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     box.textContent = "";
     // only the draws this shift is logged in on; one draw = already picked
     if (!machineById(dtTarget)) dtTarget = state.machines.length === 1 ? state.machines[0].id : "";
-    box.appendChild(el("p", "sub", "Downtime comes off the shift target and the pace car at that draw's need rate. Time during a break is not counted twice."));
+    box.appendChild(el("p", "sub", "Downtime comes off the shift target and the Master Draw Block at that draw's need rate. Time during a break is not counted twice."));
     var oldAll = runningFor("all");
     if (oldAll) {   // a whole-shift downtime started before this update: still let them end it
       var oa = el("div", "dt-now"); oa.id = "dt-now-all";
       oa.appendChild(el("b", null, "EVERY DRAW IS DOWN"));
-      oa.appendChild(el("span", null, "Since " + fmtClock(Date.parse(oldAll.startAt)) + " · " + fmtDur(now - Date.parse(oldAll.startAt)) + " so far · pace car paused"));
+      oa.appendChild(el("span", null, "Since " + fmtClock(Date.parse(oldAll.startAt)) + " · " + fmtDur(now - Date.parse(oldAll.startAt)) + " so far · Master Draw Block paused"));
       box.appendChild(oa);
       var ob = el("button", "btn solid full", "END DOWNTIME · BACK RUNNING"); ob.type = "button"; ob.id = "dt-end-all";
       ob.addEventListener("click", function () { endDown(oldAll); });
@@ -3074,7 +3106,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       // down right now: say what is down and since when, and make ending it the one obvious tap
       var a0 = Date.parse(runNow.startAt), st = el("div", "dt-now"); st.id = "dt-now";
       st.appendChild(el("b", null, dtName(dtTarget).toUpperCase() + " IS DOWN"));
-      st.appendChild(el("span", null, "Since " + fmtClock(a0) + " · " + fmtDur(now - a0) + " so far · pace car paused" + (runNow.reason ? " · " + runNow.reason : "")));
+      st.appendChild(el("span", null, "Since " + fmtClock(a0) + " · " + fmtDur(now - a0) + " so far · Master Draw Block paused" + (runNow.reason ? " · " + runNow.reason : "")));
       box.appendChild(st);
       var eb0 = el("button", "btn solid full", "END DOWNTIME · BACK RUNNING");
       eb0.type = "button"; eb0.id = "dt-start";
@@ -3170,7 +3202,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         }
         downNames.forEach(function (m) {
           var d = runningFor(m.id) || runningFor("all");
-          line.appendChild(el("span", "red", m.name.toUpperCase() + " DOWN · " + fmtDur(now - Date.parse(d.startAt)) + " · pace car paused"));
+          line.appendChild(el("span", "red", m.name.toUpperCase() + " DOWN · " + fmtDur(now - Date.parse(d.startAt)) + " · Master Draw Block paused"));
         });
       }
     }
@@ -3197,7 +3229,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       });
       var ea = $("dttot-all"); if (ea) setText(ea, fmtDur(r.downMs || 0) + " · " + lbOff(r.downLb || 0));
       var dn = $("dt-now"), rn = runningFor(dtTarget);
-      if (dn && rn) { var a1 = Date.parse(rn.startAt); setText(dn.lastChild, "Since " + fmtClock(a1) + " · " + fmtDur(now - a1) + " so far · pace car paused" + (rn.reason ? " · " + rn.reason : "")); }
+      if (dn && rn) { var a1 = Date.parse(rn.startAt); setText(dn.lastChild, "Since " + fmtClock(a1) + " · " + fmtDur(now - a1) + " so far · Master Draw Block paused" + (rn.reason ? " · " + rn.reason : "")); }
     }
   }
 
@@ -3270,7 +3302,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
   function renderRecent() {
     var box = $("rcp"); box.textContent = "";
     if (rcFilter !== "all" && !machineById(rcFilter)) rcFilter = "all";
-    box.appendChild(el("p", "sub", "Last 10 coils, newest first. Fix a wrong weight or machine here; every total, the pace car and the projection update."));
+    box.appendChild(el("p", "sub", "Last 10 coils, newest first. Fix a wrong weight or machine here; every total, the Master Draw Block and the projection update."));
     if (state.machines.length > 1) {
       var f = el("div", "rc-filter");
       [["all", "My draws"]].concat(state.machines.map(function (m) { return [m.id, m.name]; })).forEach(function (o, k) {
@@ -3429,7 +3461,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     if (downs.length) {
       var names = state.machines.length > 1 && downs.length === state.machines.length && runningFor("all") ? ["EVERY DRAW"] : downs.map(function (m) { return m.name.toUpperCase(); });
       var d0 = downNow(downs[0].id);
-      setText(sd, names.join(" + ") + " DOWN " + fmtDur(now - Date.parse(d0.startAt)) + " · pace car paused");
+      setText(sd, names.join(" + ") + " DOWN " + fmtDur(now - Date.parse(d0.startAt)) + " · Master Draw Block paused");
       sd.hidden = false;
     } else if (!sd.hidden) sd.hidden = true;
     // one thin row per machine
@@ -3653,7 +3685,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     sRow(dl, "Breaks excluded", r.breakMs > 0 ? fmtDur(r.breakMs) : "none");
     sRow(dl, "Day target before downtime", fmtInt(gross) + " lbs");
     sRow(dl, "Worked so far", fmtDur(r.workedSoFarMs) + " (" + (r.fraction * 100).toFixed(1) + "%)");
-    sRow(dl, "Pace car before downtime", fmtInt(grossPc) + " lbs");
+    sRow(dl, "Master Draw Block before downtime", fmtInt(grossPc) + " lbs");
     var list = m ? [[m, mr]] : state.machines.map(function (mm, i) { return [mm, r.machines[i]]; });
     list.forEach(function (x) {
       if (!x[1]) return;
@@ -3664,10 +3696,10 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
         negLb(x[1].offSoFarLb) + " lbs so far · " + negLb(x[1].offLb) + " lbs off target", "amber");
     });
     sRow(dl, "Day target after downtime", fmtInt(tg) + " lbs", "", "tot");
-    var pr = sRow(dl, "PACE CAR now", fmtInt(pc) + " lbs", "green", "tot"); pr.id = "sh-pc";
+    var pr = sRow(dl, "MASTER DRAW BLOCK now", fmtInt(pc) + " lbs", "green", "tot"); pr.id = "sh-pc";
     body.appendChild(dl);
     var p = el("p", "sh-math");
-    p.appendChild(document.createTextNode("Pace car = need rate × worked time so far, minus need rate × downtime so far. Breaks and off-shift time don't count. "));
+    p.appendChild(document.createTextNode("Master Draw Block = need rate × worked time so far, minus need rate × downtime so far. Breaks and off-shift time don't count. "));
     p.appendChild(el("b", null, fmtInt(rate) + " lbs/hr × " + fmtDur(r.workedSoFarMs) + " = " + fmtInt(grossPc) + " lbs" + (fmtInt(downSo) === "0" ? ", no downtime so far" : ", " + MINUS + " " + fmtInt(downSo) + " lbs downtime") + (offSo >= 0.5 ? ", " + MINUS + " " + fmtInt(offSo) + " lbs paused" : "") + " = " + fmtInt(pc) + " lbs."));
     if (downAll > downSo + 0.5) p.appendChild(document.createTextNode(" Downtime still running also comes off the day target as it goes."));
     body.appendChild(p);
@@ -3677,7 +3709,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
     var title = "", ready = raceReady(r);
     if (r.phase === "invalid") { title = "DETAILS"; body.appendChild(el("p", "sh-sub", isSimple() ? "Finish shift setup first: tap MORE OPTIONS, then EDIT SHIFT SETUP." : "Finish shift setup first: tap EDIT SHIFT SETUP.")); }
     else if (sheetKind === "pc") {
-      title = "PACE CAR · HOW IT'S WORKED OUT";
+      title = "MASTER DRAW BLOCK · HOW IT'S WORKED OUT";
       var b0 = el("div", "sh-big", fmtInt(r.paceCar) + " lbs"); b0.id = "sh-pc-big"; body.appendChild(b0);
       body.appendChild(el("p", "sh-sub", "What you should have by now to finish the day exactly on target."));
       paceCarMath(body, r, null, null);
@@ -3702,19 +3734,19 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       var b2 = el("div", "sh-big " + (st ? st.cls : ""), st ? st.t : "-"); b2.id = "sh-delta-big"; if (st) b2.style.color = st.cls === "green" ? "var(--fg)" : st.cls === "amber" ? "var(--amber)" : "var(--red)"; body.appendChild(b2);
       var dl2 = el("dl", "sh-rows");
       sRow(dl2, "Lbs ran", fmtInt(r.lbsRan) + " lbs");
-      sRow(dl2, "Pace car", r.paceCar == null ? "-" : fmtInt(r.paceCar) + " lbs");
+      sRow(dl2, "Master Draw Block", r.paceCar == null ? "-" : fmtInt(r.paceCar) + " lbs");
       sRow(dl2, ready && r.delta >= 0 ? "Ahead by" : "Behind by", ready ? fmtInt(Math.abs(r.delta)) + " lbs" : "-", st ? st.cls : "", "tot");
       body.appendChild(dl2);
       if (ready) {
         var p2 = el("p", "sh-math");
-        p2.appendChild(document.createTextNode((r.delta >= 0 ? "Ahead" : "Behind") + ": gap between lbs ran and the pace car = "));
+        p2.appendChild(document.createTextNode((r.delta >= 0 ? "Ahead" : "Behind") + ": gap between lbs ran and the Master Draw Block = "));
         p2.appendChild(el("b", null, fmtInt(Math.abs(r.delta)) + " lbs " + (r.delta >= 0 ? "ahead" : "behind")));
         p2.appendChild(el("br"));
-        if (st.near) { p2.appendChild(document.createTextNode("Within " + fmtInt(Math.max(ON_PACE_LB, r.paceCar * ON_PACE_FRAC)) + " lbs of the pace car counts as on pace.")); p2.appendChild(el("br")); }
+        if (st.near) { p2.appendChild(document.createTextNode("Within " + fmtInt(Math.max(ON_PACE_LB, r.paceCar * ON_PACE_FRAC)) + " lbs of the Master Draw Block counts as on pace.")); p2.appendChild(el("br")); }
         p2.appendChild(document.createTextNode("Goal done: lbs ran ÷ day goal = "));
         p2.appendChild(el("b", null, r.target > 0 ? fmtInt(r.lbsRan) + " ÷ " + fmtInt(r.target) + " = " + goalDone(r.lbsRan, r.target) + "%" : "-"));
         body.appendChild(p2);
-      } else body.appendChild(el("p", "sh-sub", r.phase === "before" ? "Starts when the shift starts." : "No pace car yet."));
+      } else body.appendChild(el("p", "sh-sub", r.phase === "before" ? "Starts when the shift starts." : "No Master Draw Block yet."));
     } else if (sheetKind === "proj") {
       title = "PROJECTION AT CURRENT PACE";
       var dl3 = el("dl", "sh-rows");
@@ -3738,7 +3770,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       if (!m || !mr) { closeSheet(); return; }
       title = m.name.toUpperCase() + " · " + fmtInt(m.needRate) + " LBS/HR";
       var dn = downNow(m.id);
-      if (dn) { var w = el("p", "sh-sub", "DOWN NOW · " + fmtDur(now - Date.parse(dn.startAt)) + " · pace car paused"); w.style.color = "var(--red)"; w.style.fontWeight = "700"; body.appendChild(w); }
+      if (dn) { var w = el("p", "sh-sub", "DOWN NOW · " + fmtDur(now - Date.parse(dn.startAt)) + " · Master Draw Block paused"); w.style.color = "var(--red)"; w.style.fontWeight = "700"; body.appendChild(w); }
       var ms = ready && mr.paceCar > 0 ? statusText(mr.delta, mr.paceCar, mr.lbs, mr.target) : null;
       var b4 = el("div", "sh-big", ms ? ms.t : "-"); b4.id = "sh-m-big"; if (ms) b4.style.color = ms.cls === "green" ? "var(--fg)" : ms.cls === "amber" ? "var(--amber)" : "var(--red)"; body.appendChild(b4);
       var list = coilsOf(m.id), lc = list.length ? list[list.length - 1] : null;
@@ -4236,7 +4268,7 @@ if (typeof window !== "undefined") window.DrawRateCalc = Calc;
       box.appendChild(b);
     });
     $("why-text").value = ""; $("why-text").placeholder = WHY_PH; if ($("why-err")) $("why-err").hidden = true;
-    setText($("why-sub"), fmtInt(u.short) + " lbs " + (u.done ? "under the shift goal" : "behind the pace car") + (u.pct != null ? " · " + u.pct.toFixed(0) + "% of goal done" : "") + ". Tap what happened. It goes to the master log with your day notes. Or SKIP.");
+    setText($("why-sub"), fmtInt(u.short) + " lbs " + (u.done ? "under the shift goal" : "behind the Master Draw Block") + (u.pct != null ? " · " + u.pct.toFixed(0) + "% of goal done" : "") + ". Tap what happened. It goes to the master log with your day notes. Or SKIP.");
     whyOpen = { go: go, picks: picks, key: u.key };
     $("why").hidden = false;
   }

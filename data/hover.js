@@ -92,7 +92,7 @@
   add("hr / 10k lbs", "Hours per 10,000 lbs", "How long 10,000 lbs takes at that row\u2019s lbs/hr, for scheduling.");
   add("series", "Series", "One filter set on the chart. It only counts the coil rows that match its filters.");
   add("date", "Date", "The shift date written on the log.");
-  add("packaging|packaging, other", "Packaging", "How the coil was packaged, as picked on the operator\u2019s job setup: furnace work, full coil or 1/2 cut with nylon or 4 steel bands, cut in thirds, no banding, Mac Fogg (with or without a belly) or Other. For Other, the words the operator typed are shown after it. Rows sent before this was asked show as not written.");
+  add("packaging|packaging, other", "Packaging", "How the coil was packaged, as picked on the operator\u2019s job setup. Shown in short form: bands 0B-4B, 4B+BELLY, FURN; band type NYL, STL, NONE; coil FULL, 1/2, 1/3; add-ons CB (cardboard), SLV (sleeves), NWB (nylon + wire buckle). Example: 3B · STL · 1/2 · CB, NWB. Older long and short text is shown the same way so matching packaging groups together. Custom Other text is left as typed. Rows sent before this was asked show as not written.");
   add("customer code|customer codes", "Customer code", "The customer code typed on the operator\u2019s job setup, usually two letters, shown in capitals. Rows sent before this was asked show as not written.");
   add("grade|grades", "Grade", "The steel grade written on the coil row.");
   add("start size", "Start size", "The size of the wire going into the draw, in inches.");
@@ -277,7 +277,7 @@
     "output by day of week": "Output for Monday through Sunday, added up across the dates.",
     "coils and splits": "Coils drawn, average coil weight and how many coils were cut in half or thirds.",
     "output by size and grade": "Pounds and coils for each finish size and grade, with each one\u2019s share of the total.",
-    "output by packaging": "Pounds and coils for each packaging choice picked on the job setup, with each one\u2019s share of the total. Coils logged before packaging was asked show as not written.",
+    "output by packaging": "Pounds and coils for each packaging choice, shown in short form (0B-4B, 4B+BELLY, FURN, NYL, STL, NONE, FULL, 1/2, 1/3, CB, SLV, NWB), with each one\u2019s share of the total. Coils logged before packaging was asked show as not written.",
     "output by customer code": "Pounds and coils for each customer code typed on the job setup, with each one\u2019s share of the total. Coils logged before it was asked show as not written."
   };
   var COLS = {
